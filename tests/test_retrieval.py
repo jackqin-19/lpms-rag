@@ -11,6 +11,48 @@ from tests.helpers import RagTestCase
 
 
 class RetrievalTests(RagTestCase):
+    def test_exact_question_keyword_hit_survives_below_dense_threshold(self):
+        exact = self.add_document("传感器峰值与阀门动作需要联合核查。", filename="exact.md")
+        other = self.add_document("传感器峰值可供参考。", filename="generic.md")
+        rows = self.rag.repository.published_units()
+        self.rag.repository.save_vectors(rows, [[0, 1] if row["doc_id"] == exact["id"] else [1, 0]
+                                               for row in rows], self.config["embedding"]["model"])
+        with patch.object(self.client, "embed", return_value=[[1, 0]]):
+            evidence, _, _ = self.rag.retrieve("传感器峰值与阀门动作")
+        self.assertEqual(evidence[0]["doc_id"], exact["id"])
+        self.assertEqual(evidence[0]["match_reasons"], ["question:keyword"])
+        self.assertTrue(any(item["doc_id"] == other["id"] for item in evidence))
+
+    def test_explicit_category_lookup_uses_direct_enumeration_but_not_for_comparisons(self):
+        self.add_document("# 类别\n样例信号类别有甲类、乙类和丙类，共三类。\n# 流程\n样例信号类别需另按资料说明处理。",
+                          version="TEST2026")
+        evidence, _, stats = self.rag.retrieve("TEST2026提到哪些信号类别？", semantic=False)
+        self.assertEqual(len(evidence), 1)
+        self.assertIn("甲类、乙类", evidence[0]["content"])
+        self.assertTrue(stats["focused_category_lookup"])
+        evidence, _, stats = self.rag.retrieve("TEST2026提到哪些信号类别，如何比较区别？", semantic=False)
+        self.assertFalse(stats["focused_category_lookup"])
+        self.assertEqual(len(evidence), 2)
+
+    def test_duplicate_passages_are_skipped_but_independent_sources_remain(self):
+        self.add_document("# 甲\n报警核查需要原始来源。\n# 乙\n报警核查需要原始来源。")
+        self.add_document("报警核查需要原始来源。", filename="independent.md")
+        evidence, _, stats = self.rag.retrieve("报警核查", semantic=False)
+        self.assertEqual(len(evidence), 2)
+        self.assertEqual(len({e["doc_id"] for e in evidence}), 2)
+        self.assertEqual(stats["repeated_passages_skipped"], 1)
+
+    def test_routine_notices_are_details_but_generation_failure_stays_visible(self):
+        self.add_document("报警核查需要原始资料。")
+        good = self.rag.ask("报警核查")
+        notices = {n["code"]: n for n in good["notices"]}
+        self.assertEqual(notices["reference_ids_checked"]["display"], "detail")
+        self.assertEqual(notices["applicability_unknown"]["display"], "note")
+        self.assertEqual(len(good["warnings"]), len(good["notices"]))
+        with patch.object(self.client, "generate", side_effect=RuntimeError("offline")):
+            failed = self.rag.ask("报警核查")
+        self.assertEqual(next(n for n in failed["notices"] if n["code"] == "generation_fallback")["display"], "warning")
+
     def test_plain_question_works_without_monitoring_results(self):
         self.add_document("传感器报警应核查来源。")
         result = self.rag.ask("传感器报警", generate=False)

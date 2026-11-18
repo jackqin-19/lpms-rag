@@ -37,6 +37,32 @@ def bm25(rows, query, counts, lengths, average, df):
     return sorted(result, key=lambda item: (-item[1], item[0]))
 
 
+def _text_key(text):
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "", text.lower())
+
+
+def _repeated_passage(content, selected):
+    """Remove identical/contained passages only within the same source revision."""
+    key = _text_key(content)
+    return any(key == _text_key(item["content"]) or
+               (len(key) >= 40 and key in _text_key(item["content"])) for item in selected)
+
+
+def _explicit_category_lookup(context, row):
+    # Narrow evidence sufficiency rule: a named document, a request for its
+    # categories, and an explicit counted enumeration in the leading paragraph.
+    # Do not apply to causes, comparisons, procedures or monitoring-context Q&A.
+    question = context.question
+    code = row["_source"].get("code") or row["version"]
+    return (not context.context_query and not context.prediction_query
+        and len(code) >= 6 and code.casefold() in question.casefold()
+        and re.search(r"哪些.*(?:类别|种类|类型)|(?:类别|种类|类型).*(?:哪些|什么)", question)
+        and not re.search(r"为什么|原因|如何|怎么|比较|区别|是否|分别.*(?:依据|方法)", question)
+        and re.search(r"类别|种类|类型", row["content"])
+        and re.search(r"共[一二三四五六七八九十百\d]+[类种]", row["content"])
+        and "、" in row["content"])
+
+
 class RetrievalEngine:
     def __init__(self, repository, client, config):
         self.repository, self.client, self.config = repository, client, config
@@ -49,6 +75,11 @@ class RetrievalEngine:
             row["_source"] = json.loads(row["source_metadata"])
         rows = [row for row in rows if row["_source"].get("source_kind") != "example"]
         warnings = list(context.warnings)
+        notices = [{"code": "monitoring_context", "message": message, "display": "warning"} for message in warnings]
+
+        def warn(code, message, display="warning"):
+            warnings.append(message)
+            notices.append({"code": code, "message": message, "display": display})
         counts = [collections.Counter(tokens(row["title"] + " " + row["heading"] + " " + row["content"])) for row in rows]
         lengths = [sum(count.values()) for count in counts]
         average = sum(lengths)/max(1, len(rows)) or 1
@@ -63,7 +94,7 @@ class RetrievalEngine:
         model = self.config["embedding"].get("index_version", self.config["embedding"]["model"])
         eligible = [row for row in rows if row["vector"] and row["embed_model"] == model]
         if len(eligible) != len(rows):
-            warnings.append("有已发布资料尚未编码；当前仍可关键词检索，更新向量索引后启用语义检索。")
+            warn("index_pending", "有已发布资料尚未编码；当前仍可关键词检索，更新向量索引后启用语义检索。", "detail")
 
         def merge(ranking, key, weight):
             rankings[key] = ranking
@@ -87,38 +118,57 @@ class RetrievalEngine:
                     dense_ids.update(cid for cid, _ in ranking)
                     merge(ranking, kind + ":semantic", weight)
             except Exception as error:
-                warnings.append("语义检索失败，保留关键词检索：" + str(error)[:180])
+                warn("semantic_fallback", "语义检索失败，保留关键词检索：" + str(error)[:180])
         order = sorted(scores, key=lambda cid: (-scores[cid], cid))
-        # Reserve the strongest original-question candidate. A classification
-        # prediction may add evidence, but cannot replace all question evidence.
+        # Protect the strongest original-question keyword hit as well as the
+        # fused ranking. Dense similarity must not eliminate an exact passage
+        # merely because it falls below the embedding threshold.
         question_ids = {cid for key, ranking in rankings.items() if key.startswith("question:") for cid, _ in ranking[:candidate_k]}
         if question_ids:
-            first = max(question_ids, key=lambda cid: (scores[cid], cid))
+            keyword_ranking = rankings.get("question:keyword", [])
+            first = keyword_ranking[0][0] if keyword_ranking else max(question_ids, key=lambda cid: (scores[cid], cid))
             order = [first] + [cid for cid in order if cid != first]
         lookup = {row["id"]: row for row in rows}
+        enumeration = next((cid for cid in order if cid in question_ids and
+                            _explicit_category_lookup(context, lookup[cid])), None)
+        if enumeration:
+            order = [enumeration] + [cid for cid in order if cid != enumeration]
         parents = collections.defaultdict(list)
         for row in rows:
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
             if parent:
                 parents[(row["doc_id"], parent)].append(row)
         out, seen = [], set()
+        repeated_count, focused_lookup = 0, False
         budget = self.config["retrieval"].get("max_evidence_chars", 1000)
         for cid in order:
             if cid in seen:
                 continue
             row = lookup[cid]
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
-            siblings = parents.get((row["doc_id"], parent), [row])
+            siblings = sorted(parents.get((row["doc_id"], parent), [row]), key=lambda item: item["sequence"])
             group = siblings if sum(len(item["content"])+1 for item in siblings) <= min(budget, 900) else [row]
             content = "\n".join(item["content"] for item in group)
             if len(content) > budget:
                 continue
+            same_source = [item for item in out if item["doc_id"] == row["doc_id"]]
+            if _repeated_passage(content, same_source):
+                seen.update(item["id"] for item in group)
+                repeated_count += 1
+                continue
             budget -= len(content)
             seen.update(item["id"] for item in group)
             unit = dict(row["_unit"])
-            unit["clause_incomplete"] = len(group) < len(siblings)
+            unit["clause_incomplete"] = len(group) < len(siblings) or any(item["_unit"].get("source_incomplete", False) for item in group)
+            if any(item["_unit"].get("source_spans") for item in group):
+                unit["source_spans"], offset = [], 0
+                for item in group:
+                    for span in item["_unit"].get("source_spans", []):
+                        unit["source_spans"].append({**span, "start": span["start"]+offset, "end": span["end"]+offset})
+                    offset += len(item["content"]) + 1
             unit["parts"] = [{"id": item["id"], "location": item["location"], "pdf_page": item["_unit"].get("pdf_page")} for item in group]
-            unit["pdf_pages"] = list(dict.fromkeys(item["pdf_page"] for item in unit["parts"] if item["pdf_page"]))
+            unit["pdf_pages"] = list(dict.fromkeys(page for item in group for page in
+                (item["_unit"].get("pdf_pages") or [item["_unit"].get("pdf_page")]) if page))
             if unit["pdf_pages"]:
                 unit["pdf_page"] = unit["pdf_pages"][0]
             evidence = {key: row[key] for key in ("id", "doc_id", "source_id", "title", "filename", "version", "equipment", "condition", "sha256", "heading")}
@@ -128,11 +178,15 @@ class RetrievalEngine:
                 match_reasons=sorted(reasons[cid]), applicability={"unknown_fields": unknown,
                     "status": row["_source"].get("applicability_status", "unknown")})
             out.append(evidence)
+            if len(out) == 1 and not unit["clause_incomplete"] and _explicit_category_lookup(context, row):
+                focused_lookup = True
+                break
             if len(out) >= self.config["retrieval"].get("top_k", 3):
                 break
         if any(e["applicability"]["unknown_fields"] or e["applicability"]["status"] == "unknown" for e in out):
-            warnings.append("部分证据的工程适用性未确认；字段为空不代表适用于所有设备和工况。")
+            warn("applicability_unknown", "部分证据的工程适用性未确认；字段为空不代表适用于所有设备和工况。", "note")
         if any(e["unit_metadata"]["clause_incomplete"] for e in out):
-            warnings.append("部分章节超出当前证据长度预算，已标记片段不完整，请核对全文。")
+            warn("incomplete_evidence", "部分原文未完整取回或来源边界待核对，已标记片段不完整，请核对全文。")
         return out, warnings, {"lexical_candidates": len(lexical_ids), "semantic_candidates": len(dense_ids),
-                               "vector_ready": len(eligible), "context": context.public()}
+                               "vector_ready": len(eligible), "context": context.public(), "notices": notices,
+                               "repeated_passages_skipped": repeated_count, "focused_category_lookup": focused_lookup}

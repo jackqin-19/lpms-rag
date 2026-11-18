@@ -45,7 +45,11 @@
 | predictions[].label | 低权重补充召回，保留原问题通路，不作硬过滤 |
 | file_id / channel_id | 标识当前观察对象，不假设其出现在文档中 |
 
-返回answer、mode、evidence、warnings、retrieval_context、validation、stats及model。每份evidence包含独立版本标识、来源指纹、定位、原文、资料性质、适用性状态和命中通路。`validation.reference_ids`只表示引用编号检查；`claim_support`仍为`not_automatically_verified`。
+返回answer、mode、evidence、warnings、notices、retrieval_context、validation、stats及model。每份evidence包含独立版本标识、来源指纹、定位、原文、资料性质、适用性状态和命中通路。`validation.reference_ids`只表示引用编号检查；`claim_support`仍为`not_automatically_verified`。
+
+`notices`为兼容性新增数组，每项含`code`、`message`、`display`；display为warning（醒目）、note（简洁提示）或detail（可折叠说明）。例如applicability_unknown为note、reference_ids_checked/context_reduced为detail、incomplete_evidence/generation_fallback为warning。旧warnings数组保持全部文字，原有客户端不必立即修改。stats新增repeated_passages_skipped和focused_category_lookup，分别说明同版重复剔除及狭义类别查找规则是否启用，不表示专业正确率。
+
+编号说明书的unit_metadata可含pdf_pages、source_spans和source_incomplete。source_spans的start/end为当前content中的Python字符偏移（end不包含），content_sha256对应这个范围的UTF-8文本；父段补回时同步调整偏移。clause_incomplete同时反映未补齐父段和来源边界不完整。完整页号保存在pdf_pages，pdf_page保留首个页号兼容旧客户端。
 
 ## 资料生命周期
 
@@ -71,4 +75,4 @@ source_kind枚举：project_document、standard、research、case_report、publi
 
 仅监听本机，未实现生产级身份认证和多人审批。模型离线、上下文超限、引用编号不合法时返回原文摘录及warnings。RAG_DATABASE环境变量可指定独立的测试数据库；测试不应使用默认data/knowledge.db。
 
-真实资料的上下文预算修复：同一来源的版本/范围/适用性信息在模型输入中仅保留一次；超限时依次减少末尾完整证据单元并在warnings提示，不裁断原文或丢弃业务条件。若一份完整证据仍放不下，回退原文。stats分别报告retrieved_evidence_count与generation_evidence_count。
+真实资料的上下文预算修复：同一来源的版本/范围/适用性信息在模型输入中仅保留一次；超限时依次移除末尾证据单元并在warnings/notices提示，不在生成阶段裁断原文或丢弃业务条件。保留单元是否覆盖完整父段另看clause_incomplete；若一份证据仍放不下，回退原文。stats分别报告retrieved_evidence_count与generation_evidence_count。

@@ -1,6 +1,8 @@
 """Split within structural units, recording parent, order and exact source spans."""
 import hashlib
 import re
+from dataclasses import replace
+from itertools import groupby
 
 HEADING = re.compile(r"^(?:#{1,6}\s+(.+)|((?:\d+\.)*\d+\s+\S.{0,100}|第[一二三四五六七八九十百\d]+[章节条].{0,80}))$")
 
@@ -17,7 +19,7 @@ def _pieces(text, limit):
         start = end
 
 
-def split_document(parsed, title, max_chars=600):
+def _split_regular(parsed, title, max_chars=600):
     result, heading, parent = [], title, "intro"
     for section_index, section in enumerate(parsed.sections):
         previous_parent = parent
@@ -64,6 +66,24 @@ def split_document(parsed, title, max_chars=600):
         flush()
         if section.kind == "table":
             parent = previous_parent
+    if len(result) > 10000:
+        raise ValueError("单文件知识单元超过10000个，请按章节拆分资料")
+    for index, unit in enumerate(result):
+        unit["metadata"]["sequence"] = index
+    return result
+
+
+def split_document(parsed, title, max_chars=600):
+    from rag_system.documents.paragraphs import description_body, patent_paragraphs, paragraph_units
+    result = []
+    for numbered, sections in groupby(parsed.sections, key=lambda section:
+            section.pdf_page is not None and description_body(section.text) is not None):
+        sections = list(sections)
+        if numbered:
+            records = patent_paragraphs([{"pdf_page": section.pdf_page, "text": section.text} for section in sections])
+            result.extend(paragraph_units(records, max_chars))
+        else:
+            result.extend(_split_regular(replace(parsed, sections=sections), title, max_chars))
     if not result:
         raise ValueError("没有提取到可使用正文")
     if len(result) > 10000:

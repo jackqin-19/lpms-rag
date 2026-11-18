@@ -14,6 +14,11 @@ class QAService:
         context = build_context(request)
         with self.model_lock:
             evidence, warnings, stats = self.retriever.retrieve(context)
+            notices = stats.pop("notices", [])
+
+            def warn(code, message, display="warning"):
+                warnings.append(message)
+                notices.append({"code": code, "message": message, "display": display})
             stats["retrieved_evidence_count"] = len(evidence)
             stats["generation_evidence_count"] = 0
             mode, usage = "缺少证据", {}
@@ -32,24 +37,24 @@ class QAService:
                                 request.signal_facts.model_dump(exclude_defaults=True), candidates)
                             dropped = len(evidence) - len(candidates)
                             if dropped:
-                                warnings.append(f"上下文预算受限，本次使用前{len(candidates)}份完整证据（检索共{len(evidence)}份）；需要更全面依据时请细化问题或查看原文。")
+                                warn("context_reduced", f"上下文预算受限，本次使用前{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")
                             evidence = candidates
                             mode = "本地模型生成"
                             stats["generation_evidence_count"] = len(evidence)
                             validation["reference_ids"] = "checked"
-                            warnings.append("引用编号已检查；每项结论是否被原文支持仍需核对，不代表自动完成专业审查。")
+                            warn("reference_ids_checked", "引用编号已检查；每项结论是否被原文支持仍需核对，不代表自动完成专业审查。", "detail")
                             break
                         except ContextBudgetExceeded:
                             # This exception is raised before HTTP. No oversized
                             # prompt is sent and no source text is cut mid-unit.
                             candidates = candidates[:-1]
                             if not candidates:
-                                warnings.append("即使一份完整证据也超过当前输入预算，返回原文摘录；请缩短问题或信号结果。")
+                                warn("context_fallback", "即使一份证据也超过当前输入预算，返回原文摘录；请缩短问题或信号结果。")
                         except Exception as error:
-                            warnings.append("模型生成未采用，返回原文摘录：" + str(error)[:220])
+                            warn("generation_fallback", "模型生成未采用，返回原文摘录：" + str(error)[:220])
                             break
         self.repository.audit_answer(request.question, evidence, mode, warnings, context.used)
-        return {"answer": answer, "mode": mode, "evidence": evidence, "warnings": warnings,
+        return {"answer": answer, "mode": mode, "evidence": evidence, "warnings": warnings, "notices": notices,
             "signal_facts": request.signal_facts.model_dump(exclude_defaults=True),
             "retrieval_context": context.public(), "validation": validation,
             "stats": {**stats, "elapsed_seconds": round(time.perf_counter()-start, 2), "usage": usage},

@@ -102,7 +102,12 @@ class Repository:
             old = db.execute("SELECT * FROM rag_revisions WHERE source_id=? ORDER BY rowid DESC LIMIT 1", (sid,)).fetchone()
             identity = {"sha256": digest, "title": title, "version": version, "equipment": equipment,
                         "condition": condition, "metadata": encode(metadata), "parser": parser}
-            if old and old["status"] != "withdrawn" and all(old[k] == value for k, value in identity.items()):
+            old_units = [] if not old else [dict(row) for row in db.execute(
+                "SELECT heading,location,content,metadata FROM rag_units WHERE revision_id=? ORDER BY sequence", (old["id"],))]
+            new_units = [{"heading": unit["heading"], "location": unit["location"], "content": unit["content"],
+                          "metadata": encode(unit["metadata"])} for unit in units]
+            if (old and old["status"] != "withdrawn" and all(old[k] == value for k, value in identity.items())
+                    and old["body"] == body and old["warnings"] == encode(warnings) and old_units == new_units):
                 count = db.execute("SELECT count(*) FROM rag_units WHERE revision_id=?", (old["id"],)).fetchone()[0]
                 return {"id": old["id"], "source_id": sid, "unchanged": True, "chunks": count,
                         "status": old["status"], "warnings": json.loads(old["warnings"])}

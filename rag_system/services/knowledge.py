@@ -53,9 +53,9 @@ class KnowledgeService:
         for index, unit in enumerate(units):
             if unit.get("content_sha256") and hashlib.sha256(unit["content"].encode()).hexdigest() != unit["content_sha256"]:
                 raise ValueError("知识单元正文指纹不匹配")
-            metadata = {key: unit[key] for key in ("clause", "chapter", "heading", "pdf_page", "printed_page", "entity_type", "relations", "attachments", "content_sha256") if key in unit}
+            metadata = {key: unit[key] for key in ("clause", "chapter", "heading", "pdf_page", "pdf_pages", "source_spans", "source_incomplete", "printed_page", "entity_type", "relations", "attachments", "content_sha256") if key in unit}
             metadata["sequence"] = index
-            metadata["parent_id"] = unit.get("clause") or f"prepared-{index}"
+            metadata["parent_id"] = unit.get("parent_id") or unit.get("clause") or f"prepared-{index}"
             location = unit.get("location") or f'PDF第{unit.get("pdf_page", "未知")}页 · 条款{unit.get("clause", "未知")}'
             prepared.append({"content": unit["content"], "heading": unit.get("heading", source["title"]),
                              "location": location, "metadata": metadata})

@@ -179,11 +179,14 @@ function renderResult(result) {
   const meta = el('div', undefined, 'meta');
   meta.append(el('span', result.mode, 'pill'), el('span', `${result.stats.elapsed_seconds}s · ${result.model}`));
   $('result').append(meta, el('div', result.answer, 'answer'));
-  result.warnings.forEach(warning => $('result').append(el('div', warning, 'warning')));
-  const context = el('details');
-  context.append(el('summary', '本次检索使用了哪些背景信息'),
-    el('pre', JSON.stringify(result.retrieval_context, null, 2), 'code integration-example'));
-  $('result').append(context);
+  // Older servers still return warnings only; keep them visible in that case.
+  const notices = result.notices || result.warnings.map(message => ({message, display: 'warning'}));
+  notices.filter(notice => notice.display === 'warning').forEach(notice =>
+    $('result').append(el('div', notice.message, 'warning')));
+  notices.filter(notice => notice.display === 'note').forEach(notice =>
+    $('result').append(el('p', notice.message, 'result-note')));
+  const reduced = notices.some(notice => notice.code === 'context_reduced');
+  if (reduced) $('result').append(el('p', `本次回答使用 ${result.stats.generation_evidence_count} / ${result.stats.retrieved_evidence_count} 份检索证据；缩减原因见详情。`, 'result-note'));
   if (result.evidence.length) $('result').append(el('h2', '原文证据与出处'));
   for (const evidence of result.evidence) {
     const node = el('div', undefined, 'evidence');
@@ -194,10 +197,21 @@ function renderResult(result) {
     const button = el('button', '查看此版本正文与原件', 'secondary');
     button.onclick = () => showSource(evidence.doc_id).catch(error => message('askMessage', error.message, true));
     node.append(button);
-    const link = sourceLink(evidence.source_metadata.source_url || evidence.source_metadata.download_url, '原始发布页面');
+    const link = sourceLink(evidence.source_metadata.source_url || evidence.source_metadata.notice_url || evidence.source_metadata.download_url, '原始发布页面');
     if (link) node.append(link);
     $('result').append(node);
   }
+  const details = el('details', undefined, 'retrieval-details');
+  details.append(el('summary', '检索与核对详情'));
+  if (result.warnings.length) {
+    const list = el('ul');
+    result.warnings.forEach(warning => list.append(el('li', warning)));
+    details.append(list);
+  }
+  details.append(el('p', '引用编号检查不代表逐条结论已获原文支持。', 'hint'),
+    el('h3', '本次检索使用的背景信息'),
+    el('pre', JSON.stringify(result.retrieval_context, null, 2), 'code integration-example'));
+  $('result').append(details);
 }
 
 $('askButton').onclick = async () => {
