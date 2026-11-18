@@ -4,7 +4,7 @@
 
 ## 资料台账
 
-[source_register.csv](source_register.csv)包含原先12项索取类别/入口及新增两份已发布的公开专利。内部项未取得原件，三项标准尚无全文，INIS只有题录/摘要；两份专利的说明书文字已用于本机检索试用。台账分别记录状态，不把候选和已发布资料混算。
+[source_register.csv](source_register.csv)登记资料需求、公开入口、已发布资料及保留草稿的英文报告。本轮新增24份的精确版本、原件SHA、发布版本ID、许可与纳入范围见[本批次台账](public_batch_20261118.csv)，段落排除记录见[处理排除表](public_batch_20261118_exclusions.csv)，未纳入的获取尝试见[待处理清单](public_batch_20261118_pending.csv)。内部项未取得原件，标准全文及INIS论文仍需获取；这些台账不包含专业正文。
 
 | 字段 | 含义 |
 |---|---|

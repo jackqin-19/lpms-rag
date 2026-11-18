@@ -1,5 +1,7 @@
 # 验证范围
 
+最新公开资料扩库的来源、原件审计、固定题与保留问题见[2026-11-18四方向入库记录](PUBLIC_COLLECTION_20261118.md)。下文保留各次软件与原批次验证历史，不以早期语料规模代表当前知识库。
+
 ## 回归测试
 
 命令：`D:\RAGRuntime\venv\Scripts\python.exe -B -m unittest discover -s tests -v`
