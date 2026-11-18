@@ -34,6 +34,7 @@ export default function Ask({
   recent,
   setAnswer,
 }) {
+  const isConversation = answer?.response_kind === "conversation";
   return (
     <div className="ask-layout">
       <section className="ask-main">
@@ -182,19 +183,23 @@ export default function Ask({
               <span className="answer-mode">
                 {answer.mode}
                 <i>·</i>
-                {answer.stats.elapsed_seconds}s
+                {isConversation
+                  ? "即时回复"
+                  : `${answer.stats.elapsed_seconds}s`}
               </span>
             </div>
             <div className="answered-question">
               {answer.retrieval_context.question}
-              <span>
-                本次范围：
-                {domains.find(
-                  (d) =>
-                    d.key ===
-                    answer.retrieval_context.knowledge_filters?.domain,
-                )?.label || "全部设备方向"}
-              </span>
+              {!isConversation && (
+                <span>
+                  本次范围：
+                  {domains.find(
+                    (d) =>
+                      d.key ===
+                      answer.retrieval_context.knowledge_filters?.domain,
+                  )?.label || "全部设备方向"}
+                </span>
+              )}
             </div>
             <div className="answer-body">{answerText(answer.answer)}</div>
             {(answer.notices || [])
@@ -210,42 +215,44 @@ export default function Ask({
                 公开参考资料的工程适用性尚未确认，请对照原件和实际工况核查。
               </div>
             )}
-            <Collapse
-              ghost
-              items={[
-                {
-                  key: "details",
-                  label: "检索与核对详情",
-                  children: (
-                    <>
-                      <ul className="warning-list">
-                        {answer.warnings.map((w, i) => (
-                          <li key={i}>{w}</li>
-                        ))}
-                      </ul>
-                      <div className="trace-grid">
-                        <span>
-                          本次使用证据<b>{evidence.length} 段</b>
-                        </span>
-                        <span>
-                          关键词候选<b>{answer.stats.lexical_candidates}</b>
-                        </span>
-                        <span>
-                          语义候选<b>{answer.stats.semantic_candidates}</b>
-                        </span>
-                      </div>
-                      <h4>使用的监测背景</h4>
-                      <pre>
-                        {JSON.stringify(answer.retrieval_context, null, 2)}
-                      </pre>
-                      <p className="small-note">
-                        引用编号检查不能替代逐条结论和原文的专业核对。
-                      </p>
-                    </>
-                  ),
-                },
-              ]}
-            />
+            {!isConversation && (
+              <Collapse
+                ghost
+                items={[
+                  {
+                    key: "details",
+                    label: "检索与核对详情",
+                    children: (
+                      <>
+                        <ul className="warning-list">
+                          {answer.warnings.map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                        </ul>
+                        <div className="trace-grid">
+                          <span>
+                            本次使用证据<b>{evidence.length} 段</b>
+                          </span>
+                          <span>
+                            关键词候选<b>{answer.stats.lexical_candidates}</b>
+                          </span>
+                          <span>
+                            语义候选<b>{answer.stats.semantic_candidates}</b>
+                          </span>
+                        </div>
+                        <h4>使用的监测背景</h4>
+                        <pre>
+                          {JSON.stringify(answer.retrieval_context, null, 2)}
+                        </pre>
+                        <p className="small-note">
+                          引用编号检查不能替代逐条结论和原文的专业核对。
+                        </p>
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            )}
           </section>
         )}
         {recent.length > 0 && (
@@ -273,25 +280,46 @@ export default function Ask({
       <aside className="evidence-sidebar">
         <div className="evidence-sidebar-title">
           <div>
-            <span className="eyebrow">ORIGINAL EVIDENCE</span>
-            <h2>原文证据</h2>
+            <span className="eyebrow">
+              {isConversation ? "GET STARTED" : "ORIGINAL EVIDENCE"}
+            </span>
+            <h2>{isConversation ? "提问建议" : "原文证据"}</h2>
           </div>
-          <span className="evidence-count">{evidence.length}</span>
+          {!isConversation && (
+            <span className="evidence-count">{evidence.length}</span>
+          )}
         </div>
         {!evidence.length ? (
           <div className="evidence-placeholder">
             <Icon name="file" size={34} />
-            <h3>{answer ? "本次没有可用原文" : "每条引用，都有出处"}</h3>
+            <h3>
+              {isConversation
+                ? "从一个具体问题开始"
+                : answer
+                  ? "本次没有可用原文"
+                  : "每条引用，都有出处"}
+            </h3>
             <p>
-              {answer
-                ? "请补充对应资料或核对指定版本、段号及设备方向。"
-                : "回答生成后，在这里核对资料版本、原文片段与页码。"}
+              {isConversation
+                ? "例如：电动阀门卡滞可以结合哪些信号判断？"
+                : answer
+                  ? "请补充对应资料或核对指定版本、段号及设备方向。"
+                  : "回答生成后，在这里核对资料版本、原文片段与页码。"}
             </p>
-            <div>
-              <span>资料版本</span>
-              <span>PDF页码</span>
-              <span>说明书段号</span>
-            </div>
+            {isConversation ? (
+              <div>
+                <span>松脱部件</span>
+                <span>主泵</span>
+                <span>阀门</span>
+                <span>其他关键设备</span>
+              </div>
+            ) : (
+              <div>
+                <span>资料版本</span>
+                <span>PDF页码</span>
+                <span>说明书段号</span>
+              </div>
+            )}
           </div>
         ) : (
           evidence.map((e) => (

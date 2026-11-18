@@ -3,6 +3,7 @@ import time
 
 from rag_system.models.client import ContextBudgetExceeded
 from rag_system.retrieval.context import build_context
+from rag_system.services.conversation import conversation_reply
 
 
 class QAService:
@@ -12,6 +13,20 @@ class QAService:
     def ask(self, request):
         start = time.perf_counter()
         context = build_context(request)
+        reply = conversation_reply(request.question)
+        if reply:
+            intent, mode, answer = reply
+            self.repository.audit_answer(request.question, [], mode, [], context.used)
+            return {"answer": answer, "mode": mode, "response_kind": "conversation",
+                "evidence": [], "warnings": [], "notices": [],
+                "signal_facts": request.signal_facts.model_dump(exclude_defaults=True),
+                "retrieval_context": context.public(),
+                "validation": {"reference_ids": "not_applicable", "claim_support": "not_applicable"},
+                "stats": {"lexical_candidates": 0, "semantic_candidates": 0,
+                    "retrieved_evidence_count": 0, "generation_evidence_count": 0,
+                    "retrieval_skipped": True, "conversation_intent": intent,
+                    "elapsed_seconds": round(time.perf_counter()-start, 3), "usage": {}},
+                "model": None}
         with self.model_lock:
             evidence, warnings, stats = self.retriever.retrieve(context)
             notices = stats.pop("notices", [])
@@ -21,6 +36,7 @@ class QAService:
                 notices.append({"code": code, "message": message, "display": display})
             stats["retrieved_evidence_count"] = len(evidence)
             stats["generation_evidence_count"] = 0
+            stats["retrieval_skipped"] = False
             mode, usage = "缺少证据", {}
             validation = {"reference_ids": "not_applicable", "claim_support": "not_automatically_verified"}
             if not evidence:
@@ -70,7 +86,7 @@ class QAService:
                             warn("generation_fallback", "模型生成未采用，返回原文摘录：" + str(error)[:220])
                             break
         self.repository.audit_answer(request.question, evidence, mode, warnings, context.used)
-        return {"answer": answer, "mode": mode, "evidence": evidence, "warnings": warnings, "notices": notices,
+        return {"answer": answer, "mode": mode, "response_kind": "knowledge", "evidence": evidence, "warnings": warnings, "notices": notices,
             "signal_facts": request.signal_facts.model_dump(exclude_defaults=True),
             "retrieval_context": context.public(), "validation": validation,
             "stats": {**stats, "elapsed_seconds": round(time.perf_counter()-start, 2), "usage": usage},
