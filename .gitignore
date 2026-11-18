@@ -5,11 +5,11 @@ venv/
 .env
 .env.*
 !.env.example
-data/
-knowledge_sources/
-models/
-output/
-corpus/
+/data/
+/knowledge_sources/
+/models/
+/output/
+/corpus/
 *.log
 *.db
 *.db-shm

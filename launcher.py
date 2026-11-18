@@ -61,7 +61,9 @@ def start():
     services=[('ollama',[str(RUNTIME/'ollama/ollama.exe'),'serve'],'http://127.0.0.1:11434/api/version'),
               ('app',[str(RUNTIME/'venv/Scripts/python.exe'),str(ROOT/'app.py')],URL+'/api/status')]
     for name,command,health in services:
-        if ready(health):continue
+        if ready(health):
+            if name=='ollama':ensure_model_alias(env)
+            continue
         with (LOGS/(name+'.out.log')).open('ab') as out,(LOGS/(name+'.err.log')).open('ab') as err:
             p=subprocess.Popen(command,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=err,
                 creationflags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP,close_fds=True)
@@ -72,6 +74,8 @@ def start():
             if p.poll() is not None:raise RuntimeError(f'{name} failed; check {LOGS}')
             time.sleep(.5)
         if not ready(health):raise RuntimeError(f'{name} timed out; check {LOGS}')
+        if name=='ollama':
+            ensure_model_alias(env)
         if name=='app':
             with OPENER.open(health,timeout=2) as response:worker=json.load(response).get('process_pid')
             if worker and worker!=p.pid:
@@ -79,6 +83,21 @@ def start():
                 STATE.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding='utf-8')
     print('Local RAG: '+URL)
     if '--no-browser' not in sys.argv:webbrowser.open(URL)
+
+
+def ensure_model_alias(env):
+    """Repair our named local alias from existing weights; never pull models."""
+    if CFG['llm']['base_url'].rstrip('/')!='http://127.0.0.1:11434/v1' or CFG['llm']['model']!='rag-qwen3:8b':
+        return
+    with OPENER.open('http://127.0.0.1:11434/api/tags',timeout=5) as response:
+        names={row['name'] for row in json.load(response)['models']}
+    if CFG['llm']['model'] in names:return
+    if 'qwen3:8b' not in names:
+        raise RuntimeError('Local qwen3:8b weights are missing. No automatic download was attempted.')
+    with (LOGS/'model-setup.log').open('ab') as log:
+        subprocess.run([str(RUNTIME/'ollama/ollama.exe'),'create','rag-qwen3:8b','-f',str(ROOT/'Modelfile')],
+            env=env,cwd=ROOT,stdout=log,stderr=log,check=True,timeout=90,
+            creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def stop():

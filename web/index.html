@@ -1,69 +1,93 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知据 · 本地 RAG</title>
-<style>
-:root{--navy:#132c40;--teal:#087f79;--cream:#f5f3ed;--line:#dce2df;--ink:#243848;--muted:#63747c}*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.7 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}header{background:var(--navy);color:white;padding:24px 5vw;display:flex;justify-content:space-between;align-items:center}.brand{font-size:23px;font-weight:700;letter-spacing:2px}.brand span{font-size:13px;font-weight:400;letter-spacing:0;color:#b6d2d5;margin-left:18px}header small{color:#b6d2d5}main{max-width:1450px;margin:auto;padding:30px 5vw}h1{font-size:31px;line-height:1.4;margin:0 0 10px;letter-spacing:-.5px}h2{font-size:19px;margin:0 0 18px}p{margin:8px 0}.muted{color:var(--muted)}.intro{display:flex;gap:25px;justify-content:space-between;align-items:center;margin-bottom:25px}.status{font-size:12px;color:var(--muted);text-align:right;max-width:350px}.tabs{display:flex;border-bottom:1px solid var(--line);gap:25px;margin-bottom:24px}.tab{background:none;color:var(--muted);border:0;border-radius:0;padding:10px 1px 14px;font-size:16px;cursor:pointer}.tab.active{color:var(--teal);border-bottom:3px solid var(--teal);font-weight:700}.grid{display:grid;grid-template-columns:minmax(310px,.85fr) minmax(430px,1.45fr);gap:24px;align-items:start}.panel{background:white;border:1px solid var(--line);border-radius:13px;padding:25px}.panel+.panel{margin-top:20px}label{display:block;font-size:13px;font-weight:700;margin:14px 0 6px}input,textarea,select{width:100%;font:inherit;font-size:14px;border:1px solid #ced8d7;border-radius:7px;padding:11px;background:#fff;color:var(--ink);resize:vertical}textarea:focus,input:focus{outline:2px solid #80c7c0;outline-offset:1px}.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}button{font-family:inherit;cursor:pointer}button.primary{border:0;background:var(--teal);color:white;font-weight:700;border-radius:7px;padding:12px 20px;font-size:14px}button.secondary{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:7px;padding:8px 13px;font-size:13px}button:disabled{opacity:.55;cursor:wait}.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:17px}.example{display:block;text-align:left;padding:7px 0;border:0;background:none;color:var(--teal);font-size:13px}.hint{font-size:12px;color:var(--muted);line-height:1.7}.pill{display:inline-block;background:#eaf4f0;color:#146d5f;border-radius:30px;padding:3px 10px;font-size:11px;font-weight:700}.pill.pending{background:#fff1da;color:#94651b}.answer{white-space:pre-wrap;font-size:16px;line-height:1.9;overflow-wrap:anywhere}.empty{padding:35px 10px 45px;color:var(--muted)}.empty strong{color:var(--ink);display:block;font-size:23px;margin-bottom:10px}.meta{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);margin-bottom:17px}.evidence{border-top:1px solid var(--line);padding:19px 0 5px}.evidence h3{font-size:14px;margin:0 0 6px}.quote{white-space:pre-wrap;font-size:13px;color:#425862;border-left:3px solid #8bbdb3;padding-left:13px;margin:12px 0;overflow-wrap:anywhere}.source{font-size:12px;color:var(--muted)}.warning{padding:10px 13px;background:#fff5df;border-radius:7px;font-size:13px;color:#78571f;margin:12px 0}.error{color:#aa4335}.message{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.doc{border-top:1px solid var(--line);padding:20px 0}.doc:first-child{border:0;padding-top:0}.doc h3{font-size:15px;margin:0 0 7px}.doc small{color:var(--muted)}details{margin-top:18px}summary{font-size:13px;color:var(--muted);cursor:pointer}.code{font-family:Consolas,monospace;font-size:12px}.steps{counter-reset:step}.step{padding:0 0 20px 35px;position:relative}.step:before{counter-increment:step;content:counter(step);position:absolute;left:0;top:0;border-radius:50%;width:24px;height:24px;background:#e4f0eb;color:var(--teal);text-align:center;font-size:12px}.step b{display:block}.step p{font-size:13px;color:var(--muted);margin:4px 0}dialog{width:min(850px,92vw);border:1px solid var(--line);border-radius:12px;padding:25px;color:var(--ink)}dialog::backdrop{background:#10263588}dialog pre{max-height:55vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 "Microsoft YaHei",sans-serif;background:var(--cream);padding:20px}footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:35px;padding-top:18px}.hidden{display:none!important}@media(max-width:900px){.grid{grid-template-columns:1fr}.intro{align-items:start;flex-direction:column}.status{text-align:left}main{padding:25px 20px}header{padding:20px}.brand span{display:block;margin-left:0}.row{grid-template-columns:1fr}h1{font-size:26px}}
-.grid>.panel+.panel{margin-top:0}.answer{margin-bottom:24px;text-wrap:pretty} #documents{max-height:900px;overflow:auto;padding-right:6px}.official-link{display:inline-block;color:var(--teal);font-size:12px;margin:8px 12px 0 10px;overflow-wrap:anywhere} .batch-note{padding:15px;background:var(--cream);border-radius:8px;margin:16px 0}.batch-note p{margin:4px 0}
-</style></head><body>
-<header><div class="brand">知据<span>专业资料 · 本地检索与引用</span></div><small>LOCAL RAG / REFERENCE</small></header>
-<main><div class="intro"><div><h1>让回答有据可查。</h1><p class="muted">在本机检索资料，用原文支撑回答，保留出处与适用条件。</p></div><div id="status" class="status">正在连接本地服务…</div></div>
-<nav class="tabs"><button class="tab active" data-tab="ask">资料问答</button><button class="tab" data-tab="library">知识库管理</button><button class="tab" data-tab="connect">模型接入</button></nav>
-<section id="ask" class="grid"><div><div class="panel"><h2>提出业务问题</h2><label for="question">你的问题</label><textarea id="question" rows="4" placeholder="例如：在役检查的检验记录应包含哪些信息？" maxlength="1500"></textarea><div class="row"><div><label for="equipment">设备 / 系统（可选）</label><input id="equipment" placeholder="可选；资料明确时填写"></div><div><label for="condition">工况（可选）</label><input id="condition" placeholder="不确定时留空"></div></div><details><summary>传入监测系统的信号事实</summary><p class="hint">使用 JSON 对象，填写计算结果、单位及来源。Demo 不直接解析波形。</p><textarea id="facts" rows="4" class="code" placeholder='{"source":"信号分析模块","features":[]}'></textarea></details><div class="actions"><button class="primary" id="askButton">检索并回答</button><label style="margin:0;font-weight:400;font-size:12px"><input type="checkbox" id="generate" checked style="width:auto"> 使用本地模型组织回答</label></div><div id="askMessage" class="message" role="status"></div></div>
-<div class="panel"><span class="pill">公开资料试问</span><p class="hint">问题对应已入库公开资料。通用导则的数值和要求仍需结合具体机组核对。</p><button class="example">在役检查的检验记录应包含哪些信息？</button><button class="example">防异物管理程序应包括哪些内容？</button><button class="example">采用外部运行经验前，如何核对适用性？</button></div></div>
-<div class="panel" id="result"><div class="empty"><strong>从一个有出处的回答开始</strong>先选一个公开资料问题，或导入自己的资料。<br>检索原文、版本和定位会随回答一起显示。</div></div></section>
-<section id="library" class="grid hidden"><div class="panel"><h2>导入专业资料</h2><p class="hint">支持 UTF-8 TXT / MD、文字版 PDF、DOCX 正文。单文件 ≤20MB；扫描件需先 OCR，复杂表格和图纸需单独核对。</p><form id="upload"><label for="file">选择文件</label><input id="file" type="file" accept=".txt,.md,.pdf,.docx" required><label for="docTitle">资料名称（可选）</label><input id="docTitle" placeholder="默认使用文件名"><label for="version">版本 / 生效标识</label><input id="version" required placeholder="例如：Rev.1 / 2026-11"><div class="row"><div><label for="docEquipment">适用设备</label><input id="docEquipment" placeholder="资料未说明时留空"></div><div><label for="docCondition">适用工况</label><input id="docCondition" placeholder="资料未说明时留空"></div></div><div class="actions"><button class="primary" id="uploadButton">导入并查看正文</button></div></form><div id="uploadMessage" class="message" role="status"></div><p class="hint">同名文件重新导入会更新资料，并清除旧向量；需要重新核对、发布和编码。</p></div>
-<div class="panel"><div style="display:flex;align-items:center;justify-content:space-between;gap:15px"><h2 style="margin:0">资料与检索状态</h2><button class="secondary" id="indexButton">更新向量索引</button></div><p class="hint">新增资料先核对正文、出处与适用条件，再发布供检索使用。发布表示本机操作确认，不代表专家审定。</p><div id="indexMessage" class="message" role="status"></div><div id="collectionSummary"></div><div id="documents"></div></div></section>
-<section id="connect" class="grid hidden"><div class="panel"><h2>先验证流程，再替换模型</h2><div class="steps"><div class="step"><b>当前：公开原文 + Qwen3-8B</b><p>4 位量化、4K 上下文，控制显存开销。BGE-M3 在 CPU 生成资料与问题的向量。</p></div><div class="step"><b>后续：接入自研 10B 模型服务</b><p>用支持 OpenAI 兼容接口的服务部署模型。在 config.json 修改 llm.base_url、llm.model 及可选鉴权环境变量，然后重启 Demo。</p></div><div class="step"><b>用相同资料与问题对照验证</b><p>检查是否找到正确资料、引用是否支持结论、版本和定位是否一致。换回答模型无需重建向量；换 embedding 模型需要重新编码。</p></div></div></div><div class="panel"><h2>现有系统的接入边界</h2><p>调用 <code>POST /api/ask</code>，分别传入原问题、已知设备 / 工况、信号事实。返回回答、原文证据、出处和运行状态。</p><pre class="code" style="white-space:pre-wrap;background:var(--cream);padding:16px;border-radius:7px">{
-  "question": "业务原问题",
-  "known_conditions": {
-    "equipment": "设备名称",
-    "condition": "工况名称"
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>知据 · 本地专业知识库</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<header><div class="brand">知据<span>专业资料 · 本地检索与引用</span></div><small>LOCAL RAG · 0.2</small></header>
+<main>
+  <div class="intro"><div><h1>让回答有据可查。</h1><p class="muted">结合业务问题和监测背景检索资料，保留原文、版本和适用范围。</p></div><div id="status" class="status">正在连接本地服务…</div></div>
+  <nav class="tabs"><button class="tab active" data-tab="ask">资料问答</button><button class="tab" data-tab="library">知识库管理</button><button class="tab" data-tab="connect">系统接入</button></nav>
+  <section id="ask" class="grid">
+    <div>
+      <div class="panel"><h2>提出业务问题</h2>
+        <label for="question">你的问题</label><textarea id="question" rows="4" placeholder="例如：松脱部件监测报警后，需要核对哪些资料和条件？" maxlength="1500"></textarea>
+        <div class="row"><div><label for="equipment">设备 / 系统（可选）</label><input id="equipment" maxlength="120" placeholder="已知时填写"></div><div><label for="condition">工况（可选）</label><input id="condition" maxlength="120" placeholder="不确定时留空"></div></div>
+        <details><summary>补充当前监测背景</summary>
+          <div class="row"><div><label for="fileId">监测文件标识</label><input id="fileId" maxlength="160" placeholder="可选"></div><div><label for="channelId">通道标识</label><input id="channelId" maxlength="80" placeholder="可选"></div></div>
+          <label for="point">测点名称</label><input id="point" maxlength="120" placeholder="使用系统已有名称，不推测填写">
+          <label for="facts">信号分析结果（接口联调，可选）</label><textarea id="facts" rows="5" class="code" placeholder='{"source":"信号分析模块","features":[],"predictions":[]}'></textarea>
+          <p class="hint">这里只传带来源的计算结果与预测，不传原始波形。预测仅补充检索，不是已确认故障。</p>
+        </details>
+        <div class="actions"><button class="primary" id="askButton">检索并回答</button><label style="margin:0;font-weight:400"><input type="checkbox" id="generate" checked style="width:auto"> 使用本地模型组织回答</label></div>
+        <div id="askMessage" class="message" role="status"></div>
+      </div>
+      <div class="panel"><span class="pill">业务问题示例</span><p class="hint">示例只说明问题方向；能否回答取决于实际入库资料。</p>
+        <button class="example">松脱部件监测报警后，需要核对哪些资料和条件？</button>
+        <button class="example">传感器响应验证报告中，应查找哪些试验条件与结果？</button>
+        <button class="example">判断干扰、自检信号与撞击事件，需要哪些证据？</button>
+      </div>
+    </div>
+    <div class="panel" id="result"><div class="empty"><strong>从一个有出处的回答开始</strong>先导入并核对资料，再验证业务问题。<br>空库不会自动导入旧资料。</div></div>
+  </section>
+  <section id="library" class="grid hidden">
+    <div class="panel"><h2>导入专业资料</h2><p class="hint">支持 UTF-8 TXT / MD、文字PDF、DOCX正文及表格。单文件不超过20MB。扫描件需先OCR；图表和公式需核对原件。</p>
+      <form id="upload">
+        <label for="file">选择文件</label><input id="file" type="file" accept=".txt,.md,.pdf,.docx" required>
+        <label for="docTitle">资料名称（可选）</label><input id="docTitle" maxlength="240" placeholder="默认使用文件名">
+        <label for="version">版本 / 生效标识</label><input id="version" required maxlength="120" placeholder="例如：Rev.1 / 2026-11">
+        <div class="row"><div><label for="docEquipment">适用设备</label><input id="docEquipment" maxlength="120" placeholder="资料未说明时留空"></div><div><label for="docCondition">适用工况</label><input id="docCondition" maxlength="120" placeholder="资料未说明时留空"></div></div>
+        <label for="sourceKind">资料性质</label><select id="sourceKind"><option value="reference">通用参考资料</option><option value="project_document">本项目正式资料</option><option value="standard">标准规范</option><option value="research">研究文献 / 专利</option><option value="case_report">完整案例报告</option><option value="public_notice">公开事件通报</option><option value="example">流程示例（不参与检索）</option></select>
+        <label for="sourceUrl">来源链接（可选）</label><input id="sourceUrl" type="url" maxlength="2000" placeholder="官方或原始发布页面">
+        <label for="publisher">资料提供方 / 发布单位（可选）</label><input id="publisher" maxlength="200">
+        <label for="scope">适用范围及使用说明（可选）</label><textarea id="scope" rows="2" maxlength="1200" placeholder="依原文记录，不确定时保留未知"></textarea>
+        <div class="actions"><button class="primary" id="uploadButton">导入并查看正文</button></div>
+      </form>
+      <div id="uploadMessage" class="message" role="status"></div><p class="hint">同名文件归入同一资料的版本历史。新版本先待核对，发布后才替代旧版；旧版和原件保留。</p>
+    </div>
+    <div class="panel"><div class="toolbar"><h2>资料与检索状态</h2><button class="secondary" id="indexButton">更新向量索引</button></div>
+      <p class="hint">发布代表本机操作核对，不代表采购方或专家审定。正文统计与合格登记分别显示。</p>
+      <label class="inline-check"><input type="checkbox" id="showHistory"> 显示已替代、已撤回版本</label>
+      <div id="indexMessage" class="message" role="status"></div><div id="collectionSummary"></div><div id="documents"></div>
+    </div>
+  </section>
+  <section id="connect" class="grid hidden">
+    <div class="panel"><h2>先验证检索，再接入自研模型</h2><div class="steps">
+      <div class="step"><b>当前本地测试</b><p>使用配置中的回答模型和CPU文本向量模型。专业资料需另行导入，未连接真实监测系统。</p></div>
+      <div class="step"><b>监测结果接口</b><p>原问题、业务上下文和信号分析结果分别传入。文件与通道用于标识观察对象，特征名称和测点补充检索，预测不作硬性筛选。</p></div>
+      <div class="step"><b>自研模型适配</b><p>文本接口兼容时修改模型地址与名称；多模态输入在模型适配层对接。更换回答模型无需重建向量，但需重新评测。</p></div>
+    </div></div>
+    <div class="panel"><h2>现有系统的接入约定</h2><p><code>POST /api/retrieve</code> 只检索；<code>POST /api/ask</code> 可进一步生成回答。</p>
+<pre class="code integration-example">{
+  "question": "当前报警需要核对什么？",
+  "business_context": {
+    "file_id": "演示文件",
+    "channel_id": "演示通道",
+    "measurement_point": "演示测点"
   },
-  "signal_facts": { "source": "外部分析模块" },
-  "generate": true
-}</pre><p class="hint">接口说明：<a href="/docs" target="_blank" rel="noopener">本机 API 文档</a>。自研模型的结构、量化方式与上下文长度仍需单独验证，10B 能否完全放进 8GB 显存取决于具体实现。</p></div></section>
-<footer>公开通用参考 · 机组专用资料待补充 · 引用须回原文核对适用性</footer></main>
-<dialog id="sourceDialog"><h2 id="sourceTitle"></h2><p id="sourceMeta" class="hint"></p><pre id="sourceBody"></pre><div class="actions"><button class="primary" id="publishButton">已核对，发布此资料</button><button class="secondary" id="closeDialog">关闭</button></div><div id="sourceMessage" class="message"></div></dialog>
-<script>
-const $=id=>document.getElementById(id);let selectedDoc=null;
-function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
-async function api(path,data){const r=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const x=await r.json();if(!r.ok)throw Error(x.detail||'请求失败');return x}
-function message(id,text,error=false){$(id).textContent=text;$(id).className='message'+(error?' error':'')}
-async function refresh(){
- const s=await api('status');
- $('status').textContent=`${s.llm_model} · ${s.embedding_model} / ${s.embedding_device}\n${s.published} 份可检索资料 · ${s.embedded} / ${s.chunks} 个片段已编码`+(s.body_han_chars?`\n本批正文保守计数 ${s.body_han_chars.toLocaleString()} 汉字`:'');
- $('status').style.whiteSpace='pre-line';await docs();
- const examples=document.querySelector('.example')?.closest('.panel');if(examples){examples.querySelector('.pill').textContent=s.published?'资料问答示例':'待入库问题示例';examples.querySelector('.hint').textContent=s.published?'请结合已入库资料核对回答及其适用范围。':'当前知识库为空。请先重新筛选、导入并发布资料，再验证这些问题。'}
- const c=await api('collection');const box=$('collectionSummary');box.replaceChildren();
- if(!s.published){const n=el('div',undefined,'batch-note');n.append(el('b','当前知识库为空'),el('p','没有已入库正文或向量。保留的源资料仍待重新筛选，不代表已建成知识库。','hint'));box.append(n)}else if(c.count.body_han_chars){const n=el('div',undefined,'batch-note');n.append(el('b',`首批 ${c.count.sources.length} 份公开导则 · ${c.count.body_han_chars.toLocaleString()} 汉字`),el('p','按正文句级去重保守统计；不含元数据、示例、储备资料及事件通报。','hint'),el('p','原文跨度校验与页面抽查已完成，机组适用性仍待专业核对。','hint'));box.append(n)}
- if(c.pending.length){const d=el('details');d.append(el('summary','仍需获取的专用标准与资料'));for(const p of c.pending){const n=el('p',`${p.code} · ${p.title}`,'hint');const a=officialLink(p.source_url,'官方题录 / 文献线索');if(a)n.append(a);d.append(n)}d.append(el('p','设备手册、现场定值、传感器配置和完整案例报告需由项目方补充；题录不计入正文。','hint'));box.append(d)}
-}
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));['ask','library','connect'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab))});
-document.querySelectorAll('.example').forEach(b=>b.onclick=()=>{$('question').value=b.textContent;$('question').focus()});
-async function showSource(id){
- const d=await api('document/'+id);selectedDoc=d;const m=d.metadata||{};
- $('sourceTitle').textContent=d.title;
- $('sourceMeta').textContent=`版本 ${d.version} · 设备 ${d.equipment==='*'?'待确认 / 文献内说明':d.equipment} · 工况 ${d.condition==='*'?'待确认 / 文献内说明':d.condition}\n${m.publisher||'用户提供资料'} · ${m.collection||'待核对资料'}\n${m.scope||'请对照原件核对适用范围。'}\nSHA-256 ${d.sha256}`;
- $('sourceMeta').style.whiteSpace='pre-line';$('sourceBody').textContent=d.body;
- $('originalLink').href='/api/original/'+encodeURIComponent(id);$('publishButton').classList.toggle('hidden',!!d.published);
- document.querySelectorAll('.source-official').forEach(e=>e.remove());
- for(const [url,label] of [[m.download_url,'打开官方原文'],[m.notice_url,'查看发布通知']]){const a=officialLink(url,label);if(a){a.classList.add('source-official');$('sourceDialog').querySelector('.actions').append(a)}}
- message('sourceMessage','');$('sourceDialog').showModal();
-}
-function officialLink(url,label){if(!url||!/^https:\/\//i.test(url))return null;const a=el('a',label,'official-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
-
-const originalLink=el('a','下载当前原件');originalLink.id='originalLink';originalLink.style.cssText='font-size:13px;color:var(--teal)';$('sourceDialog').querySelector('.actions').append(originalLink);
-$('closeDialog').onclick=()=>$('sourceDialog').close();
-$('publishButton').onclick=async()=>{const b=$('publishButton');b.disabled=true;try{await api('publish',{document_id:selectedDoc.id,reviewed:true});message('sourceMessage','已发布。请点击“更新向量索引”完成语义编码。');b.classList.add('hidden');await refresh()}catch(e){message('sourceMessage',e.message,true)}finally{b.disabled=false}};
-async function docs(){
- const list=(await api('documents')).filter(d=>!d.version.startsWith('DEMO-'));$('documents').replaceChildren();
- if(!list.length)$('documents').append(el('p','尚未入库资料，请先导入经过筛选的正式资料。','hint'));
- for(const d of list){const m=d.metadata||{};const card=el('div',undefined,'doc');card.append(el('h3',d.title));
- card.append(el('span',d.published?'可检索':'待核对','pill'+(d.published?'':' pending')),el('p',`${d.version} · ${d.chunks} 个片段 · ${d.embedded} 已编码`,'hint'),el('p',m.collection||'用户导入资料','hint'));
- if(m.scope)card.append(el('p',m.scope,'hint'));
- const b=el('button',d.published?'查看正文与原件':'查看正文并核对','secondary');b.onclick=()=>showSource(d.id).catch(e=>message('indexMessage',e.message,true));card.append(b);const a=officialLink(m.notice_url,'官方来源');if(a)card.append(a);$('documents').append(card)}
-}
-$('indexButton').onclick=async()=>{const b=$('indexButton');b.disabled=true;message('indexMessage','正在用 CPU 编码资料，首次加载模型可能稍慢…');try{const r=await api('reindex',{});message('indexMessage',`完成：本次编码 ${r.indexed} 个片段。`);await refresh()}catch(e){message('indexMessage',e.message,true)}finally{b.disabled=false}};
-$('upload').onsubmit=async ev=>{ev.preventDefault();const file=$('file').files[0];if(!file)return;if(file.size>20000000){message('uploadMessage','文件超过20MB',true);return}const b=$('uploadButton');b.disabled=true;message('uploadMessage','正在提取正文…');try{const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});const r=await api('ingest',{filename:file.name,content_base64:data,title:$('docTitle').value,version:$('version').value,equipment:$('docEquipment').value||'*',condition:$('docCondition').value||'*'});message('uploadMessage',r.unchanged?'文件和元数据未变化。':`已提取 ${r.chunks} 个片段，请核对后发布。`);await refresh();await showSource(r.id)}catch(e){message('uploadMessage',e.message,true)}finally{b.disabled=false}};
-$('askButton').onclick=async()=>{const q=$('question').value.trim();if(!q){message('askMessage','请先填写问题。',true);return}let facts={};try{facts=$('facts').value.trim()?JSON.parse($('facts').value):{};if(!facts||Array.isArray(facts)||typeof facts!=='object')throw Error()}catch{message('askMessage','信号事实必须是有效的 JSON 对象。',true);return}const b=$('askButton');b.disabled=true;message('askMessage','正在检索并调用本地模型，首次加载请稍候…');try{const r=await api('ask',{question:q,known_conditions:{equipment:$('equipment').value.trim(),condition:$('condition').value.trim()},signal_facts:facts,generate:$('generate').checked});$('result').replaceChildren();const meta=el('div',undefined,'meta');meta.append(el('span',r.mode,'pill'),el('span',`${r.stats.elapsed_seconds}s · ${r.model}`));$('result').append(meta,el('div',r.answer,'answer'));r.warnings.forEach(w=>$('result').append(el('div',w,'warning')));if(r.evidence.length)$('result').append(el('h2','原文证据与出处'));for(const e of r.evidence){const n=el('div',undefined,'evidence');n.append(el('h3',`[${e.citation}] ${e.title}`),el('div',`${e.version} · ${e.location}`,'source'),el('div',e.content,'quote'),el('div',`设备：${e.equipment==='*'?'待确认':e.equipment} · 工况：${e.condition==='*'?'待确认':e.condition} · 文件指纹 ${e.sha256.slice(0,12)}…`,'source'));const link=el('button','查看完整正文','secondary');link.style.marginTop='10px';link.onclick=()=>showSource(e.doc_id).catch(err=>message('askMessage',err.message,true));n.append(link);const sm=e.source_metadata||{};const a=officialLink(sm.download_url+(e.unit_metadata?.pdf_page?'#page='+e.unit_metadata.pdf_page:''),'官方原文');if(a)n.append(a);if(sm.collection)n.append(el('p',sm.collection,'hint'));if(sm.scope)n.append(el('p',sm.scope,'hint'));$('result').append(n)}message('askMessage','完成。请结合原文核对结论，不以模型解释代替工程依据。')}catch(e){message('askMessage',e.message,true)}finally{b.disabled=false}};
-refresh().catch(e=>{$('status').textContent='本地服务连接失败：'+e.message});
-</script></body></html>
+  "signal_facts": {
+    "source": "演示分析模块",
+    "features": [],
+    "predictions": []
+  },
+  "generate": false
+}</pre>
+      <p class="hint">以上字段是接口示意，不是真实监测结果。接口文档：<a href="/docs" target="_blank" rel="noopener">本机API说明</a>。</p>
+    </div>
+  </section>
+  <footer>本地资料辅助问答 · 预测与工程依据分别保留 · 引用须回原文核对</footer>
+</main>
+<dialog id="sourceDialog"><h2 id="sourceTitle"></h2><p id="sourceMeta" class="hint"></p><div id="sourceWarnings"></div><pre id="sourceBody"></pre>
+  <div class="review-fields">
+    <label class="inline-check"><input type="checkbox" id="reviewWarnings"> 已对照原件核对正文、定位及上述解析提示</label>
+    <label class="inline-check"><input type="checkbox" id="qualified"> 将此版本正文登记为已核对的项目相关知识</label>
+    <label for="reviewNote">核对说明 / 合格登记依据</label><textarea id="reviewNote" rows="2" maxlength="1000" placeholder="登记合格正文时必填；本机登记不等于合同验收"></textarea>
+  </div>
+  <div class="actions"><button class="primary" id="publishButton">核对并发布此版本</button><button class="secondary" id="closeDialog">关闭</button><a id="originalLink">下载此版本原件</a><a id="jsonLink">导出知识JSON</a><a id="mdLink">导出知识MD</a></div>
+  <details><summary>撤回此版本</summary><label for="withdrawReason">撤回原因</label><input id="withdrawReason" maxlength="1000"><div class="actions"><button class="secondary" id="withdrawButton">撤回，停止用于检索</button></div></details>
+  <div id="sourceMessage" class="message" role="status"></div>
+</dialog>
+</body></html>
