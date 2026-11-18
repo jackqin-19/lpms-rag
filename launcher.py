@@ -58,8 +58,10 @@ def start():
         if enabled and proxy and '=' not in proxy:env['HTTPS_PROXY']=proxy if '://' in proxy else 'http://'+proxy
     except OSError:pass
     state=json.loads(STATE.read_text()) if STATE.exists() else {}
+    start_postgresql(state,env)
     services=[('ollama',[str(RUNTIME/'ollama/ollama.exe'),'serve'],'http://127.0.0.1:11434/api/version'),
-              ('app',[str(RUNTIME/'venv/Scripts/python.exe'),str(ROOT/'app.py')],URL+'/api/status')]
+              ('app',[str(RUNTIME/'venv/Scripts/python.exe'),str(ROOT/'app.py')],URL+'/api/status'),
+              ('worker',[str(RUNTIME/'venv/Scripts/python.exe'),'-B',str(ROOT/'backend/manage.py'),'rag_worker'],URL+'/api/worker-health')]
     for name,command,health in services:
         if ready(health):
             if name=='ollama':ensure_model_alias(env)
@@ -100,6 +102,28 @@ def ensure_model_alias(env):
             creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def start_postgresql(state,env):
+    """Own only the portable cluster under this deployment's runtime."""
+    for line in (ROOT/'.env').read_text(encoding='utf-8').splitlines():
+        if '=' in line and not line.startswith('#'):
+            key,value=line.split('=',1);env.setdefault(key,value)
+    cluster=RUNTIME/'postgres-data'
+    binary=RUNTIME/'postgresql-17.12/pgsql/bin/pg_ctl.exe'
+    check=subprocess.run([str(binary),'status','-D',str(cluster)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                         creationflags=subprocess.CREATE_NO_WINDOW)
+    if check.returncode:
+        with (LOGS/'postgres-control.log').open('ab') as log:
+            subprocess.run([str(binary),'start','-D',str(cluster),'-l',str(LOGS/'postgresql.log'),'-w'],
+                env=env,stdout=log,stderr=log,stdin=subprocess.DEVNULL,check=True,timeout=45,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+    pid=int((cluster/'postmaster.pid').read_text().splitlines()[0])
+    record=fingerprint(pid)
+    if not record or Path(record['exe']).resolve()!=binary.with_name('postgres.exe').resolve():
+        raise RuntimeError('PostgreSQL process identity does not match this deployment')
+    state['postgresql']=record
+    STATE.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding='utf-8')
+
+
 def stop():
     if not STATE.exists():print('No processes recorded by this launcher.');return
     state=json.loads(STATE.read_text(encoding='utf-8'))
@@ -110,10 +134,15 @@ def stop():
                 req=urllib.request.Request('http://127.0.0.1:11434/api/generate',json.dumps({'model':model,'keep_alive':0}).encode(),{'Content-Type':'application/json'})
                 OPENER.open(req,timeout=15).close()
             except Exception:pass
-    for name in ('app_worker','app','ollama'):
+    for name in ('worker','app_worker','app','ollama'):
         record=state.get(name)
         if record and fingerprint(record['pid'])==record:
             os.kill(record['pid'],15);print('Stopped '+name)
+    record=state.get('postgresql')
+    if record and fingerprint(record['pid'])==record:
+        with (LOGS/'postgres-control.log').open('ab') as log:
+            subprocess.run([str(RUNTIME/'postgresql-17.12/pgsql/bin/pg_ctl.exe'),'stop','-D',str(RUNTIME/'postgres-data'),'-m','fast','-w'],
+                stdout=log,stderr=log,check=True,timeout=45,creationflags=subprocess.CREATE_NO_WINDOW)
     STATE.write_text('{}',encoding='utf-8')
 
 

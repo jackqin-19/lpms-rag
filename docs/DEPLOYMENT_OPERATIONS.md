@@ -1,6 +1,6 @@
 # 部署与运维规程
 
-状态：D0.1，2026-11-18。本地操作已存在；企业级发布、权限、后台任务和恢复流程为目标规程，不能当作已演练记录。
+状态：D0.2，2026-11-18。当前0.3本机Django、PostgreSQL、React与后台worker已部署；企业级权限、发布快照和恢复流程仍为目标，不能当作已演练记录。
 
 ## 1. 环境分层
 
@@ -35,7 +35,7 @@ GitHub私有仓库存放代码，不提供专业数据托管或运行环境。�
 
 备份集合必须同时覆盖知识元数据/版本/核对、原件及附件、发布和索引manifest、配置与密钥引用、身份策略版本。模型权重和离线依赖按冻结清单另行归档。
 
-当前SQLite如有在用数据应使用一致性备份方式；不把运行中的数据库文件简单复制视为可靠备份。目标PostgreSQL按批准的备份方案执行，并核对原件卷和发布快照一致性。具体工具和RPO/RTO尚未确定。
+当前正式本机存储已为PostgreSQL，备份需同时覆盖数据库与data/originals原件，不复制运行中的PG数据目录冒充备份。项目环境按批准方案执行并核对一致性，RPO/RTO与恢复演练仍待完成。旧SQLite仅作为迁移归档，不包含本轮新增草稿。
 
 备份实现参考[SQLite在线备份接口](https://www.sqlite.org/backup.html)与[PostgreSQL备份恢复说明](https://www.postgresql.org/docs/current/backup.html)，具体方式按部署版本和恢复目标验证，不因本文引用而视为已经演练。
 
@@ -47,7 +47,7 @@ GitHub私有仓库存放代码，不提供专业数据托管或运行环境。�
 4. 运行固定问题、原件回查、越权和撤回测试，记录恢复时长与缺失范围。
 5. 由项目运行安排切换；失败保留旧环境并记录差异，不悄悄恢复已撤回资料。
 
-SQLite迁移到PostgreSQL需保留所有源/版本/单元标识映射、原件路径和历史引用。先只读导出、迁移到新存储、对照检查，确认后再切换；当前尚无生产迁移工具。
+本机已完成显式SQLite→PostgreSQL迁移和指纹对照，命令为`backend/manage.py import_legacy_knowledge --source data/knowledge.db`。目标非空时拒绝覆盖；重复完成标志不重复导入。这是本机迁移工具，不是通用生产迁移/回退方案，参见[迁移记录](STACK_MIGRATION.md)。
 
 ## 5. 发布和回退目标
 
@@ -71,3 +71,16 @@ embedding切换使用新索引命名空间/manifest，不能直接在活动索�
 ## 7. 运维交接
 
 交接需有安装说明、配置字典、账户/权限清单、模型与依赖归档、备份恢复记录、常见故障、升级回退与未解决项。责任人和保留周期待项目运行安排确认，见[待核实项](registers/open_decisions.md)。
+
+## 8. 从代码重建当前工作区
+
+现有本机已配置完成，无需重复初始化。以下供迁移机器或恢复交接使用，不自动安装数据库或下载模型。
+
+1. 按`requirements-lock.txt`安装独立Python环境，按`frontend/package-lock.json`执行npm ci与npm run build；Node需要满足Vite8的版本要求，本机为22.14.0。
+2. 准备PostgreSQL17，创建专用角色与业务库；项目正式角色和端口按目标环境配置。复制.env.example为.env并填独立随机密钥及URL编码后的数据库凭据；不要在终端回显凭据。
+3. 运行`python backend/manage.py migrate --noinput`创建数据库结构。迁移已有资料时先核对原件目录和备份，显式运行import_legacy_knowledge；空库不会因启动自动填充。
+4. 分别运行`python app.py`与`python backend/manage.py rag_worker`；配置文件中的模型服务需独立就绪。当前Windows launcher引用D盘便携式PostgreSQL与本地Ollama，迁移机器要调整运行目录。
+5. Django从frontend/dist提供静态页面；没有dist时先构建。正常使用不需要Vite开发服务，也没有旧FastAPI /docs页面。REST协议见INTEGRATION.md。
+6. 测试用独立test_zhiju，预先由管理员创建并授予测试角色所有权；测试不能指向正式zhiju，也不为业务角色增加CREATEDB。
+
+指定Vite8.0.10的npm audit报告了开发工具链漏洞，当前dev快捷入口已禁用，实际服务为构建产物＋Django，未启动Vite dev/preview。此限制降低开发服务暴露，不代表依赖已修复；上线前应协调固定版本要求与安全修复版本。本轮npm audit --omit=dev的运行依赖告警为0，完整开发依赖告警保留。

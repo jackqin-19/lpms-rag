@@ -86,7 +86,9 @@ class OpenAIChatClient:
         estimate=sum(2 if '\u4e00'<=c<='\u9fff' else 1 for c in prompt)
         if estimate+payload['max_tokens']+128>cfg.get('context_window',4096):
             raise ContextBudgetExceeded('输入超过当前上下文的保守长度预算；请缩短问题或信号事实，或减少检索片段后重试')
-        response = post_json(cfg['base_url'].rstrip('/')+'/chat/completions',payload,os.getenv(cfg.get('api_key_env','RAG_API_KEY'),''))
+        response = post_json(cfg['base_url'].rstrip('/')+'/chat/completions',payload,
+                             os.getenv(cfg.get('api_key_env','RAG_API_KEY'),''),
+                             timeout=cfg.get('request_timeout',60))
         answer = response['choices'][0]['message'].get('content') or ''
         answer = re.sub(r'<think>.*?</think>','',answer,flags=re.S).strip()
         if not answer:

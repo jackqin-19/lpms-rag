@@ -25,7 +25,9 @@
 & 'D:\RAGRuntime\venv\Scripts\python.exe' -B scripts/evaluate_rag.py --aliases --output output/evaluations/aliases.json
 ```
 
-需要严格重放修改前版本时，用`evaluate_revision.py --revision <提交号> --generate --output output/evaluations/baseline.json`。程序仅从本地Git提取指定提交的模块与配置，在独立进程加载，不切换或回滚当前工作区；同一知识库的专业正文不变。快照逐文件比对Git内容，已有快照被修改或夹带额外Python源文件会拒绝使用。详细快照和报告均留在本机output。
+0.3的evaluate_rag默认读取当前PostgreSQL发布库；不会读取旧data/knowledge.db。
+
+需要重放旧SQLite时期提交时，用`evaluate_revision.py --revision <提交号> --generate --output output/evaluations/baseline.json`。程序仅从本地Git提取指定提交的模块与配置，在独立进程加载，不切换或回滚当前工作区；它显式读取保留的旧SQLite归档，仅适用于该归档对应的历史基线，不代表当前PostgreSQL或新增资料的验证。快照逐文件比对Git内容，已有快照被修改或夹带额外Python源文件会拒绝使用。详细快照和报告均留在本机output。
 
 报告在运行前记录代码指纹、可获取的本地模型manifest摘要，并在运行后检查变化；对照还核对评测程序指纹。检测到运行期间代码/模型变化时不作稳定版本对照。其他模型服务不一定提供权重摘要，缺失时如实记null，不据此宣称权重已冻结。当前数据指纹是发布单元快照检查，完整并发发布隔离仍属于后续工作包。
 
@@ -80,3 +82,7 @@
 - `output/evaluations/iteration3_frozen_baseline_aliases.json` / `iteration3_verified_aliases.json`
 
 这四份报告的代码/模型运行一致性检查均通过。较早探索报告保留用于诊断，最终比较以上述隔离重跑版本为准；不能用运行结束时才采集的代码哈希代替实际加载版本的证明。仍待推进：Q24的解释体验、专业人员逐结论核对、更多实际项目资料、独立保留集、真实监测与自研模型联调。
+
+## 0.3迁移后的本轮记录
+
+PostgreSQL固定集检索23通过、3生成依赖项待运行、失败0；57编号变体全部通过。生成运行在本机GPU满载时首题请求超时，已停止整轮，不能计为生成通过。既有Q24保守拒答属于历史已知问题，未因框架迁移宣称修复。详细状态见[STACK_MIGRATION.md](STACK_MIGRATION.md)。

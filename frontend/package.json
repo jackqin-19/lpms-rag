@@ -1,0 +1,23 @@
+{
+  "name": "zhiju-knowledge-workspace",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"console.error('本版本通过Django运行构建产物，请使用npm run build和根目录启动RAG.cmd。');process.exit(1)\"",
+    "build": "vite build",
+    "lint": "eslint src",
+    "format": "prettier --write src"
+  },
+  "dependencies": {
+    "antd": "6.3.7",
+    "react": "19.2.5",
+    "react-dom": "19.2.5"
+  },
+  "devDependencies": {
+    "eslint": "9.39.2",
+    "eslint-plugin-react": "7.37.5",
+    "prettier": "3.10.1",
+    "vite": "8.0.10"
+  }
+}

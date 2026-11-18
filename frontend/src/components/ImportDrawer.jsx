@@ -1,0 +1,173 @@
+import React from "react";
+import { Button, Input, Select, Drawer, Form, Upload } from "antd";
+import { domains, typeNames } from "../lib/catalog";
+import Icon from "./Icon";
+
+const { TextArea } = Input;
+
+export default function ImportDrawer({
+  uploadOpen,
+  uploading,
+  setUploadOpen,
+  importFile,
+  files,
+  setFiles,
+  message,
+  uploadForm,
+}) {
+  return (
+    <Drawer
+      title={
+        <div className="drawer-title">
+          <span className="eyebrow">IMPORT DOCUMENT</span>
+          <h2>导入专业资料</h2>
+        </div>
+      }
+      open={uploadOpen}
+      onClose={() => !uploading && setUploadOpen(false)}
+      width={590}
+      footer={
+        <div className="drawer-footer">
+          <span>处理完成后进入待核对状态</span>
+          <Button type="primary" loading={uploading} onClick={importFile}>
+            上传并整理原文 <Icon name="arrow" size={16} />
+          </Button>
+        </div>
+      }
+    >
+      <p className="drawer-intro">
+        以原件建立知识条目，保留每份资料的来源和使用条件。
+      </p>
+      <Upload.Dragger
+        accept=".pdf,.docx,.txt,.md"
+        maxCount={1}
+        beforeUpload={(file) => {
+          if (file.size > 20_000_000) {
+            message.error("单文件上限20MB");
+            return Upload.LIST_IGNORE;
+          }
+          setFiles([file]);
+          return false;
+        }}
+        onRemove={() => setFiles([])}
+        fileList={files}
+      >
+        <div className="upload-glyph">
+          <Icon name="upload" size={29} />
+        </div>
+        <h3>点击选择，或将文件拖到这里</h3>
+        <p>PDF / DOCX / TXT / MD · 单文件不超过20MB</p>
+      </Upload.Dragger>
+      <p className="small-note">
+        扫描件需先OCR。原文中的表格、公式和图片需要对照核对。
+      </p>
+      <Form
+        form={uploadForm}
+        layout="vertical"
+        initialValues={{
+          domain: "loose_parts",
+          language: "zh",
+          material_type: "literature",
+          access_status: "publicly_available",
+        }}
+      >
+        <Form.Item name="title" label="资料名称">
+          <Input placeholder="可留空，使用原文件名" maxLength={240} />
+        </Form.Item>
+        <div className="form-two">
+          <Form.Item
+            name="domain"
+            label="专业方向"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={domains.map((d) => ({ value: d.key, label: d.label }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="language"
+            label="正文语言"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={[
+                { value: "zh", label: "中文" },
+                { value: "en", label: "English" },
+                { value: "bilingual", label: "中英双语" },
+              ]}
+            />
+          </Form.Item>
+        </div>
+        <div className="form-two">
+          <Form.Item
+            name="material_type"
+            label="资料类型"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={Object.entries(typeNames).map(([value, label]) => ({
+                value,
+                label,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="version"
+            label="版本 / 公开号"
+            rules={[{ required: true, message: "请填写原件版本或公开号" }]}
+          >
+            <Input placeholder="例如：CN107544337B" maxLength={120} />
+          </Form.Item>
+        </div>
+        <Form.Item name="source_url" label="原始来源链接">
+          <Input
+            placeholder="期刊、Google Patents或原始发布页面"
+            maxLength={2000}
+          />
+        </Form.Item>
+        <div className="form-two">
+          <Form.Item name="publisher" label="发布单位 / 作者">
+            <Input placeholder="按原件登记" maxLength={200} />
+          </Form.Item>
+          <Form.Item name="access_status" label="资料获取范围">
+            <Select
+              options={[
+                { value: "publicly_available", label: "公开可获取" },
+                { value: "authorized", label: "已获准使用" },
+                { value: "unconfirmed", label: "使用范围待核对" },
+              ]}
+            />
+          </Form.Item>
+        </div>
+        <div className="form-two">
+          <Form.Item name="equipment" label="原文适用设备">
+            <Input placeholder="未知可留空" />
+          </Form.Item>
+          <Form.Item name="condition" label="原文适用工况">
+            <Input placeholder="未知可留空" />
+          </Form.Item>
+        </div>
+        <Form.Item name="scope" label="适用范围与限制">
+          <TextArea
+            rows={2}
+            maxLength={1200}
+            placeholder="保留原文条件；公开研究不自动作为本项目定值或规程。"
+          />
+        </Form.Item>
+        <Form.Item name="usage_note" label="使用与授权说明">
+          <TextArea
+            rows={2}
+            maxLength={600}
+            placeholder="出版著作及其他全文请登记允许使用的范围。"
+          />
+        </Form.Item>
+      </Form>
+      <div className="upload-policy">
+        <Icon name="shield" size={18} />
+        <span>
+          仅上传公开可获取或已获准使用的原文。资料接收不等于适用性审定或验收合格。
+        </span>
+      </div>
+    </Drawer>
+  );
+}

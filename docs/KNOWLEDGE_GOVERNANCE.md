@@ -73,7 +73,7 @@
 
 ## 7. 数据存放与可复用交付
 
-当前运行时原件位于被Git忽略的`data/originals`，数据库位于`data/knowledge.db`。文档基线建立时为空，之后按明确指令导入了[公开专利试用批次](PUBLIC_TRIAL.md)。资料台账只登记目录信息，原文在批准的数据区管理。
+当前运行时原件位于被Git忽略的`data/originals`，数据库为PostgreSQL；旧`data/knowledge.db`只保留为显式迁移归档。文档基线建立时为空，之后按明确指令导入了[公开专利试用批次](PUBLIC_TRIAL.md)。资料台账只登记目录信息，原文在批准的数据区管理。
 
 目标数据区建议按originals、parsed、units、attachments、manifests、review_records分开，处理输出都关联源版本；具体根路径通过配置确定，不在文档中假造共享盘或服务地址。
 

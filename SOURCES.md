@@ -2,7 +2,7 @@
 
 2026-11-18先按用户要求清空了旧知识库，之后按明确指令导入两份真实公开专利供本机试用，范围见[试用说明](docs/PUBLIC_TRIAL.md)。仓库不附带专业原件和知识正文；当前资料获取状态见 [资料台账](docs/registers/source_register.csv)，不把历史批次字数或测试结果当作当前成果。
 
-核对日期：2026-11-17。技术能力和许可参考下列官方来源；发布项目时应按实际使用版本附带许可证及要求的声明。
+核对日期：2026-11-18。技术能力和许可参考下列官方来源；发布项目时应按实际使用版本附带许可证及要求的声明。
 
 | 组件 | 官方来源 | 核对事项 |
 |---|---|---|
@@ -16,7 +16,13 @@
 | OpenAI 兼容接口 | https://docs.ollama.com/api/openai-compatibility | 本地 /v1/chat/completions；使用 Modelfile 设置上下文 |
 | 思考开关 | https://docs.ollama.com/capabilities/thinking | Qwen3 可关闭思考；兼容 API 使用 reasoning_effort:none |
 | 上下文与显存 | https://docs.ollama.com/context-length | 上下文越长，缓存显存需求越高；本次设4096 |
-| FastAPI | https://github.com/fastapi/fastapi | MIT |
+| Django5.2.19 / DRF3.18.3 | https://docs.djangoproject.com/en/5.2/releases/5.2/ · https://www.django-rest-framework.org/ | 已安装与运行；BSD系列许可证，具体声明随版本包归档 |
+| PostgreSQL17.12 Windows binaries | https://www.postgresql.org/download/windows/ · https://www.enterprisedb.com/download-postgresql-binaries | 官方入口取得便携二进制；PostgreSQL License及二进制附带第三方许可 |
+| psycopg3.3.9 | https://www.psycopg.org/psycopg3/docs/ | Python/PostgreSQL驱动；LGPL-3.0及binary包依赖许可需随部署归档 |
+| WhiteNoise6.12.0 | https://whitenoise.readthedocs.io/ | MIT；当前提供已构建React静态文件 |
+| React19.2.5 | https://www.npmjs.com/package/react/v/19.2.5 | MIT；实际npm注册表及package-lock固定版本 |
+| Vite8.0.10 | https://www.npmjs.com/package/vite/v/8.0.10 | MIT；按用户指定版本保留，开发工具审计告警见下文 |
+| Ant Design6.3.7 | https://www.npmjs.com/package/antd/v/6.3.7 | MIT；实际npm注册表及package-lock固定版本 |
 | Uvicorn | https://github.com/encode/uvicorn | BSD-3-Clause |
 | pypdf | https://github.com/py-pdf/pypdf | BSD-3-Clause；不提供 OCR |
 | python-docx | https://github.com/python-openxml/python-docx | MIT |
@@ -26,7 +32,7 @@
 
 ## 企业级目标的技术参考
 
-以下仅核对官方能力说明，组件尚未因文档整理而部署。正式引入前冻结版本、代码与模型权重许可、第三方依赖、离线包及完整性清单；不以开源项目名称代替许可核对。
+PostgreSQL已经部署；下表中pgvector、Docling/OCR等仍仅核对官方能力，尚未部署。正式引入前冻结版本、代码与模型权重许可、第三方依赖、离线包及完整性清单；不以开源项目名称代替许可核对。
 
 | 候选/目标 | 官方来源 | 本次设计使用的依据与待验证项 |
 |---|---|---|
@@ -36,3 +42,11 @@
 | OWASP提示注入参考 | https://genai.owasp.org/llmrisk/llm01-prompt-injection/ | 文档可含间接指令，RAG或微调不能单独消除风险；权限应由服务端独立执行 |
 
 企业级目标细节见 [目标架构](docs/ENTERPRISE_ARCHITECTURE.md)。这些来源不计入LPMS实体知识正文。
+
+## 0.3依赖与资料状态补充
+
+Python直依赖见requirements.txt，安装环境快照见requirements-lock.txt；前端完整依赖见frontend/package-lock.json。Prettier与ESLint仅用于开发检查，不是服务端运行组件。许可证汇总不是完整法律意见，离线包仍需保留所有实际依赖与二进制附带声明。
+
+本轮完整npm audit报告4项高风险开发依赖归属（Vite及传递依赖）；audit --omit=dev运行依赖告警0。Vite8.0.10按指定版本保留，项目禁用dev快捷入口且由Django提供build产物；这不等于漏洞修复。已将版本协调作为部署限制记录。官方安全入口：https://github.com/vitejs/vite/security 。
+
+新增两份英文公开原件来自DOE OSTI，仅形成待核对草稿；IAEA NP-T-1.2版权条件未满足，不收录全文。相关原始链接、适用限制与真实状态见[公开资料计划](docs/OPEN_LITERATURE_PLAN.md)。

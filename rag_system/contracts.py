@@ -58,6 +58,14 @@ class AskRequest(Contract):
     business_context: BusinessContext = Field(default_factory=BusinessContext)
     signal_facts: SignalFacts = Field(default_factory=SignalFacts)
     generate: bool = True
+    knowledge_filters: 'KnowledgeFilters' = Field(default_factory=lambda: KnowledgeFilters())
+
+
+class KnowledgeFilters(Contract):
+    domain: Literal['', 'loose_parts', 'rotating', 'valves', 'other_primary', 'unassigned'] = ''
+    language: Literal['', 'zh', 'en', 'bilingual', 'unknown'] = ''
+
+AskRequest.model_rebuild()
 
 
 SourceKind = Literal["project_document", "standard", "research", "case_report", "public_notice", "reference", "example"]
@@ -70,6 +78,10 @@ class SourceMetadata(Contract):
     applicability_status: Literal["unknown", "reference_only", "confirmed"] = "unknown"
     scope: str = Field(default="", max_length=1200)
     usage_note: str = Field(default="", max_length=600)
+    domain: Literal['loose_parts', 'rotating', 'valves', 'other_primary', 'unassigned'] = 'unassigned'
+    language: Literal['zh', 'en', 'bilingual', 'unknown'] = 'unknown'
+    material_type: Literal['literature', 'patent', 'design_report', 'book', 'standard', 'manual', 'case_report', 'reference'] = 'reference'
+    access_status: Literal['publicly_available', 'authorized', 'unconfirmed'] = 'unconfirmed'
 
 
 class IngestRequest(Contract):

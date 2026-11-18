@@ -68,6 +68,8 @@ class RetrievalEngine:
             row["_unit"] = json.loads(row["metadata"])
             row["_source"] = json.loads(row["source_metadata"])
         rows = [row for row in rows if row["_source"].get("source_kind") != "example"]
+        rows = [row for row in rows if all(row['_source'].get(key, 'unassigned' if key=='domain' else 'unknown') == value
+                                          for key,value in context.knowledge_filters.items())]
         warnings = list(context.warnings)
         notices = [{"code": "monitoring_context", "message": message, "display": "warning"} for message in warnings]
 

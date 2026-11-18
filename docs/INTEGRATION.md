@@ -2,7 +2,7 @@
 
 下列示例全部是模拟接口数据，不代表真实设备、模型预测或工程结论。
 
-本文只列当前0.2协议。企业级目标中的身份/项目上下文、后台任务和发布快照尚未加入当前REST参数；`contracts.py`会拒绝未知字段。未来扩展见 [企业级目标架构](ENTERPRISE_ARCHITECTURE.md)，不得把目标模板直接当作当前请求。
+本文列当前0.3协议。DRF使用同源CSRF与仅本机访问约束；写请求先GET `/api/bootstrap`，保留会话Cookie并把返回token放入`X-CSRFToken`。这不是生产身份认证。企业级身份/项目权限、发布快照尚未实现，未定义请求字段仍拒绝。未来扩展见 [企业级目标架构](ENTERPRISE_ARCHITECTURE.md)，不得把目标模板直接当作当前请求。
 
 ## 问答输入
 
@@ -13,6 +13,7 @@
 ```json
 {
   "question": "当前报警需要核对哪些资料？",
+  "knowledge_filters": {"domain": "loose_parts", "language": "zh"},
   "known_conditions": {"equipment": "", "condition": ""},
   "business_context": {
     "file_id": "模拟文件标识",
@@ -28,6 +29,8 @@
   "generate": false
 }
 ```
+
+`knowledge_filters`可省略，domain为loose_parts/rotating/valves/other_primary或空串，language为zh/en/bilingual或空串。分类筛选不证明设备工况适用，未登记分类不会被具体分类筛选视作匹配。
 
 各背景对象都可省略。`known_conditions`支持equipment/condition；`business_context`和`signal_facts`也可提供这两个字段，但重复提供必须一致，否则400报错。file_id、channel_id、measurement_point重复提供时同样检查一致性。
 
@@ -64,13 +67,15 @@
 
 ## 资料生命周期
 
-- `POST /api/ingest`：文件base64、filename、version及可选metadata。metadata包含source_kind、source_url、publisher、applicability_status、scope、usage_note。默认待核对。
+- `POST /api/ingest`：推荐multipart的file、version和JSON字符串metadata；兼容base64、filename方式。单文件≤20MB。先留存原件并返回HTTP202与task_id（响应字段id），worker完成后产生草稿；不是同步成功/自动发布。metadata除原字段外支持domain、language、material_type、access_status。
+- `GET /api/tasks`与`GET /api/task/{id}`：真实queued/running/completed/failed状态；completed时result.id为资料版本。
+- `GET /api/status`：真实版本/正文/向量统计、四个方向、服务版本与worker心跳。
 - `POST /api/publish`：document_id、reviewed:true。存在解析提示时另需acknowledge_warnings:true；count_as_qualified:true还需review_note。流程示例和简短通报不允许计为合格正文。
 - `POST /api/withdraw`：document_id及reason。停止该版本检索，不删除历史。
 - `GET /api/document/{id}/history`：版本列表和该版本操作记录。
 - `GET /api/document/{id}/export?format=json|md`：规范单元导出。
 - `GET /api/original/{id}`：精确取得该版本原件。
-- `POST /api/reindex`：只编码当前已发布版本。
+- `POST /api/reindex`：返回HTTP202索引任务，只编码已发布版本；任务完成前不代表编码完成。
 
 source_kind枚举：project_document、standard、research、case_report、public_notice、reference、example。applicability_status默认为unknown，可记录reference_only或confirmed；confirmed是调用方提供的记录，不是系统自动审定。
 
@@ -78,12 +83,12 @@ source_kind枚举：project_document、standard、research、case_report、publi
 
 资料处理和检索不引用具体回答模型权重。模型适配器位于`rag_system/models/client.py`，当前分别实现Ollama embedding与OpenAI兼容文本回答。
 
-若自研文本服务兼容`POST /v1/chat/completions`，在config.json修改llm的base_url、model、context_window及必要extra_body；鉴权只填写api_key_env环境变量名，不写入密钥。当前接口使用非流式messages，读取choices[0].message.content。不同tokenizer与服务端截断行为需联调验证。
+若自研文本服务兼容`POST /v1/chat/completions`，在config.json修改llm的base_url、model、context_window、request_timeout及必要extra_body；鉴权只填写api_key_env环境变量名，不写入密钥。当前接口使用非流式messages，读取choices[0].message.content。不同tokenizer与服务端截断行为需联调验证。
 
 多模态输入及模型内部的信号编码不是本次已实现能力，后续应在独立适配器承接；原问题、检索证据和信号结果的业务分工保持一致。
 
 ## 部署边界
 
-仅监听本机，未实现生产级身份认证和多人审批。模型离线、上下文超限、引用编号不合法时返回原文摘录及warnings。RAG_DATABASE环境变量可指定独立的测试数据库；测试不应使用默认data/knowledge.db。
+仅监听本机，未实现生产级身份认证和多人审批。模型离线、上下文超限、引用编号不合法时返回原文摘录及warnings。PostgreSQL连接来自服务端DATABASE_URL环境变量；核心模拟测试显式传入临时SQLite路径，DRF测试使用独立test_zhiju，不能指向正式zhiju。
 
 真实资料的上下文预算修复：同一来源的版本/范围/适用性信息在模型输入中仅保留一次；超限时依次移除末尾证据单元并在warnings/notices提示，不在生成阶段裁断原文或丢弃业务条件。保留单元是否覆盖完整父段另看clause_incomplete；若一份证据仍放不下，回退原文。stats分别报告retrieved_evidence_count与generation_evidence_count。

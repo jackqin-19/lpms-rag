@@ -59,7 +59,7 @@ class KnowledgeService:
             location = unit.get("location") or f'PDF第{unit.get("pdf_page", "未知")}页 · 条款{unit.get("clause", "未知")}'
             prepared.append({"content": unit["content"], "heading": unit.get("heading", source["title"]),
                              "location": location, "metadata": metadata})
-        metadata = {key: source[key] for key in ("code", "date", "notice_url", "download_url", "publisher", "scope", "collection", "usage_note") if key in source}
+        metadata = {key: source[key] for key in ("code", "date", "notice_url", "download_url", "publisher", "scope", "collection", "usage_note", "domain", "language", "material_type", "access_status") if key in source}
         metadata["source_kind"] = source.get("source_kind", "public_notice" if "通报" in source.get("collection", "") else "reference")
         metadata["applicability_status"] = "unknown"
         return self.repository.create_revision(Path(source["original_path"]).name, raw, source["title"], source["code"],
@@ -103,8 +103,7 @@ class KnowledgeService:
 
     def export(self, revision_id):
         document = self.repository.document(revision_id)
-        with self.repository.connect() as db:
-            rows = db.execute("SELECT * FROM rag_units WHERE revision_id=? ORDER BY sequence", (revision_id,)).fetchall()
+        rows = self.repository.units_for_revision(revision_id)
         units = [{"id": row["id"], "source_revision": revision_id, "location": row["location"],
                   "content": row["content"], "metadata": json.loads(row["metadata"])} for row in rows]
         document.pop("body", None)

@@ -1,103 +1,85 @@
-# 本地专业知识库与 RAG
+# 知据 · 一回路设备知识平台
 
-本模块为现有监测问答提供专业资料处理、知识管理、混合检索与引用。当前为模块化本地验证版 **0.2**，不是完整项目验收版本。没有自动导入旧语料；测试使用临时知识库和模拟资料。
+本地专业资料与RAG工作区，面向核电一回路松脱部件、主泵/旋转机械、关键阀门及其他关键设备。资料以公开中英文文献、专利说明书、公开设计文件/报告和获准使用的出版著作为主。
 
-已按明确指令导入两份真实公开专利供本机检索试用，按完整编号段落重处理后共165个已编码单元，正文去重统计仍为10,417汉字；不计为已验收的项目知识。资料范围、可试问题和已知错例见 [公开资料试用说明](docs/PUBLIC_TRIAL.md)。
+**当前0.3已使用Django5.2＋DRF、真实PostgreSQL与React前端。** 这是可操作的本机验证系统；采购方的身份权限、实际监测接口、自研模型和正式验收仍需联调。
 
-## 使用
+## 本机使用
 
-双击 **启动RAG.cmd**，打开 `http://127.0.0.1:8765`；双击 **停止RAG.cmd** 关闭本部署记录的服务。原有启动方式和模型配置保留。Python、Ollama及模型位于 `D:\RAGRuntime`，不修改全局Python环境。
+双击`启动RAG.cmd`，打开 **http://127.0.0.1:8765/**。`停止RAG.cmd`仅停止该启动器记录且进程指纹匹配的服务。代码在桌面RAG目录，Python、PostgreSQL和模型在`D:\RAGRuntime`。
 
-1. 在“知识库管理”导入资料，填写版本、来源性质及原文已说明的适用条件。
-2. 对照原件核对提取正文、定位和解析提示，再发布。
-3. 点击“更新向量索引”，为已发布版本编码。
-4. 输入业务问题；有监测背景时再补充通道、测点和带来源的分析结果。也可关闭模型生成，只检查检索原文。
+1. **文献资源**：导入PDF、DOCX、TXT或MD，登记专业方向、语言、公开号/版本及来源。
+2. **处理任务**：后台整理正文与知识单元；结果先进入待核对区。失败保留原因，现有发布资料不受替换。
+3. **资料详情**：对照原件核对正文、页码、使用条件后发布。之后点击“更新索引”。
+4. **专业问答**：输入问题，可按设备方向筛选，也可关闭生成只看原文。点击回答旁的[E1]定位对应证据，继续查看该版本原件。
 
-发布只代表本机操作核对。正文统计、人工合格登记、项目适用性确认与采购方验收是不同状态。公开资料可作为参考入库，但不能自动替代本项目定值和有效规程。
+当前有4份逻辑资料：两份中文LPMS专利已发布；两份英文泵/阀报告已下载并整理为草稿。可检索仍为165个单元、10,417字中文正文，合格登记为0字。其他关键设备方向仍待补充。草稿、英文长度和历史版本不会被包装成“十万字已完成”。详情见[资料建设计划](docs/OPEN_LITERATURE_PLAN.md)。
 
-现有26题固定开发回归及57个公开号写法变体，运行方式见[迭代检查](docs/EVALUATION_WORKFLOW.md)。每轮保留基线、候选、逐项退步及文本复核记录，自动检查通过不等于专业正确率；当前仍保留1个保守拒答的解释质量错例。
+## 固定技术组合
 
-## 项目结构
+| 层 | 当前版本与职责 |
+|---|---|
+| HTTP后端 | Django5.2.19＋DRF3.18.3，参数校验、原件/版本、任务、问答与导出 |
+| 数据库 | PostgreSQL17.12，保存资料、正文、向量、任务和操作记录 |
+| 前端 | React19.2.5＋Vite8.0.10＋Ant Design6.3.7，按页面拆分并按需加载 |
+| 解析 | pypdf、python-docx；扫描件先OCR，尚未内置OCR和复杂图文结构化 |
+| 检索 | 应用侧BM25＋BGE-M3稠密向量，RRF融合；向量JSONB存储，应用精确余弦排序 |
+| 本地模型 | Ollama：CPU BGE-M3与量化Qwen3-8B分别配置；embedding不微调 |
+
+PostgreSQL已部署，**pgvector近似索引尚未部署**。十万字不是容量压测指标；扩量后按真实片段数量与查询延迟验证是否启用pgvector。
+
+## 目录与边界
 
 ```text
-RAG/
-├─ app.py                       # 启动入口，调用应用工厂
-├─ launcher.py                  # Windows服务启动/停止
-├─ config.json                  # 模型、检索与运行配置
-├─ AGENTS.md                    # 项目开发与资料使用约定
-├─ rag_system/
-│  ├─ config.py                 # 配置与路径
-│  ├─ contracts.py              # 入库、检索、监测结果的数据约定
-│  ├─ api.py                    # HTTP接口与参数校验
-│  ├─ application.py            # 组装各模块，保留旧调用入口
-│  ├─ documents/
-│  │  ├─ parser.py             # 文字PDF、Word正文/表格、TXT/MD解析
-│  │  └─ chunker.py            # 章节分段、父单元与来源定位
-│  ├─ storage/repository.py    # 资料、不可变版本、知识单元、操作记录
-│  ├─ retrieval/
-│  │  ├─ context.py            # 原问题、监测背景、预测线索分别组织
-│  │  └─ engine.py             # BM25、语义检索、融合及证据组装
-│  ├─ models/client.py         # 回答模型与embedding适配器
-│  └─ services/
-│     ├─ knowledge.py          # 入库、统计、编码、导出
-│     └─ qa.py                 # 问答编排与回退
-├─ web/
-│  ├─ index.html               # 页面结构
-│  ├─ styles.css               # 样式
-│  └─ app.js                   # 页面交互
-├─ docs/                       # 需求、当前/目标架构、治理、评测、运维与资料台账
-├─ tests/                      # 临时库中的回归测试，不是专业效果评测
-├─ scripts/                    # 检查工具及历史资料搜集工具
-├─ rag.py                      # 兼容旧版 from rag import Rag
-└─ model_client.py             # 兼容旧版导入
+backend/
+  config/                     Django配置、路由与ASGI
+  knowledge/
+    models.py                 资料、版本、单元、任务与审计模型
+    migrations/               可复用数据库迁移
+    views.py                  DRF接口
+    management/commands/      后台worker与显式旧库迁移
+    tests.py                  隔离PostgreSQL接口测试
+frontend/src/
+  app/Workspace.jsx           工作区状态与操作编排
+  pages/                     概览、问答、文献、任务、连接
+  components/                公共原生SVG与展示组件
+  lib/                       请求与资料分类
+rag_system/
+  documents/                 解析、编号段落、分段与原文定位
+  storage/                   PostgreSQL仓储；显式旧库迁移/测试适配器
+  retrieval/                 原问题、背景、预测分路召回与证据组装
+  models/                    embedding与回答模型适配器
+  services/                  知识生命周期与问答编排
+scripts/                     审计、评测与模型检查
+docs/                        需求、协议、治理、资料计划、验证和部署说明
+app.py / launcher.py         本机服务启动与停止
 ```
 
-代码与资料分开。运行时生成的 `data/` 存放SQLite和按指纹保存的原件，不进入Git；模型、旧资料目录、日志和密钥文件同样排除。
+旧FastAPI路由、静态`web`前端、根目录兼容导入文件和过期泛资料收集脚本已移除。原件、历史版本、开发回归集和必要迁移适配器保留。
 
-GitHub远程仓库：[jackqin-19/lpms-rag](https://github.com/jackqin-19/lpms-rag)，当前为私有仓库，主分支为 `main`。仓库保存代码、文档和测试，不包含知识库原件、数据库、模型权重或登录凭据。后续代码变更需要提交并推送才会同步。
+## 自研模型接入
 
-## 版本与知识处理
+`config.json`中的`llm`和`embedding`独立。自研文本模型兼容OpenAI `/v1/chat/completions`时，调整`llm.base_url`、`model`、`context_window`、`request_timeout`及必要`extra_body`，重启后重跑固定问题。密钥只配置环境变量名。更换回答模型不重建文献向量；更换embedding权重必须改索引版本并重新编码。
 
-- 同名文件作为同一逻辑资料；不同资料应使用不同文件名。
-- 每次内容或元数据变化产生独立版本。新版本待核对时，旧发布版继续可检索；新版本发布后，旧版变为“已替代”。
-- 旧版原件、知识单元和操作记录保留。撤回不会自动启用更旧版本，需要明确重新核对发布。
-- 可以导出带独立正文、元数据和来源定位的JSON，以及便于阅读的Markdown。
-- 正文按去空白后的句段去重，统计基本汉字，不统计元数据；这是透明、保守的工程计数方法，最终验收口径需确认。流程示例、简短事件通报排除在正文统计之外。
-- “登记合格正文”需要填写核对依据。该登记是本机操作记录，不是专家签署或合同验收证明。
+真实多模态输入和通道/测点映射仍需单独联调；界面手工填写的监测背景只是协议验证入口。8GB显存不保证自研10B能够全部放入显存。生成默认60秒等待上限，服务失败时返回原文；满载时可先用“仅检索原文”。
 
-## 当前解析边界
-
-支持UTF-8 TXT/MD、文字PDF、DOCX正文及表格。扫描PDF尚未内置OCR，全扫描件拒绝入库；混合PDF的无文字页单独提示。PDF表格、公式、图纸、Word合并单元格、图片与版面需对照原件核对。Word定位为正文块位置，不伪称原版页码；PDF行号是提取文本行号。
-
-Docling/OCR接入、复杂图文知识转化和附件管理是后续解析扩展，**本次没有安装或宣称已实现**。自动处理无法保证独立语义时允许人工整理为MD，再明确关联原件；不要以模型生成解释替代原文。
-
-## 模型与检索
-
-当前保留Qwen3-8B量化回答模型、CPU BGE-M3、SQLite和BM25。回答模型与embedding各自独立。BGE-M3这里只使用稠密向量，不声称已启用其全部能力；相似度阈值不是可信度百分比。
-
-检索保留原问题通路，监测背景补充召回，分类预测仅低权重补充，不作硬性筛选。文件与通道标识随结果保留，不假设它们出现在手册里。设备、工况已知但资料未知时，允许作为待确认参考候选，明确提示适用性未知。
-
-自研10B文本服务若兼容OpenAI接口，可修改 `llm.base_url`、`llm.model` 及可选 `api_key_env`，再重启；不兼容时改 `rag_system/models/client.py` 的回答适配器。真正的多模态输入仍需单独适配。更换回答模型不重建向量，但需重新评测；更换embedding权重时同步修改 `embedding.index_version` 并重新编码，不能只保留旧索引。
-
-8GB显存仅用于本地验证配置，不保证自研10B能全部放入显存。首版embedding不微调，不自动训练。
-
-## 检查与文档
-
-企业级建设资料已集中到 [项目文档总览](docs/README.md)，包含需求与验收映射、企业级目标架构、知识治理、资料获取台账、评测问题、部署运维及实施工作包。目标设计与当前0.2实现分别标记；新增文档不表示相应功能已开发。
-
-使用已有环境运行回归测试，不需要安装pytest或额外测试依赖：
+## 验证与交接
 
 ```powershell
-& 'D:\RAGRuntime\venv\Scripts\python.exe' -B -m unittest discover -s tests -v
+& 'D:\RAGRuntime\venv\Scripts\python.exe' -B -m unittest discover -s tests -q
+& 'D:\RAGRuntime\venv\Scripts\python.exe' -B backend/manage.py test backend.knowledge --keepdb --noinput
+& 'D:\RAGRuntime\venv\Scripts\python.exe' -B scripts/audit_collection.py
+cd frontend
+npm ci
+npm run lint
+npm run build
 ```
 
-- [架构与本次边界](docs/ARCHITECTURE.md)
-- [监测系统与模型接入](docs/INTEGRATION.md)
-- [验证说明](docs/VALIDATION.md)
-- 在线接口说明：`http://127.0.0.1:8765/docs`
+前端构建产物由Django提供；仓库不提交`node_modules/dist`、数据库、专业原件、模型和密钥。指定Vite8.0.10的开发依赖审计存在告警，已禁用项目`dev`快捷启动，未启动开发服务器；这不能代替依赖修复。版本升级与项目统一要求协调，见[组件来源](SOURCES.md)和[部署说明](docs/DEPLOYMENT_OPERATIONS.md)。
 
-只读检查当前知识库：`D:\RAGRuntime\venv\Scripts\python.exe -B scripts/audit_collection.py`。空库时不会创建数据库。真实模型检查见验证说明；它使用临时模拟资料，不计入项目知识。
+- [项目文档总览](docs/README.md)
+- [当前架构](docs/ARCHITECTURE.md) · [接口协议](docs/INTEGRATION.md)
+- [本次迁移与验证](docs/STACK_MIGRATION.md) · [固定问题评测](docs/EVALUATION_WORKFLOW.md)
+- 私有仓库：[jackqin-19/lpms-rag](https://github.com/jackqin-19/lpms-rag)
 
-当前为单机、串行推理，不提供生产级用户权限、多人审批或高并发。敏感资料正式部署应使用项目指定环境。完整项目的百万条数据、多模态模型优化等任务不由本RAG模块单独完成。
-
-`scripts/collect_*.py`、`prepare_knowledge.py`、`import_public_knowledge.py` 是历史资料工具，不会随启动运行。整理过的资料再次导入也只进入待核对状态，不自动发布或计为合格知识。旧批次的117,342字统计不代表当前知识库或已完成的交付量。
+公开可访问不自动等于可再分发或适用于本机组。专业原文、模型输出和验收状态分别保留；自动检查通过不代表专家确认或专业正确率。

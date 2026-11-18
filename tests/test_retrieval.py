@@ -146,6 +146,7 @@ class RetrievalTests(RagTestCase):
         self.assertEqual(payload["question"], "报警核查")
         self.assertEqual(payload["signal_facts"]["source"], "模拟")
         self.assertEqual(payload["evidence"][0]["original_text"], evidence[0]["content"])
+        self.assertEqual(post.call_args.kwargs['timeout'], self.config['llm'].get('request_timeout', 60))
 
     def test_source_metadata_is_deduplicated_without_changing_original_evidence(self):
         self.add_document("# 甲\n报警核查说明。\n# 乙\n报警核查补充说明。")

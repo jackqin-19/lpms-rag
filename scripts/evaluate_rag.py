@@ -190,9 +190,6 @@ def main():
     parser.add_argument("--generate", action="store_true")
     parser.add_argument("--aliases", action="store_true", help="从同一题派生公开号形式变体；不视作独立业务题")
     args = parser.parse_args()
-    database = ROOT / "data/knowledge.db"
-    if not database.is_file():
-        parser.error("本机知识库不存在；评测不会创建或导入空库")
     output = args.output.resolve()
     if not output.is_relative_to((ROOT / "output").resolve()):
         parser.error("完整结果仅允许写入本机output目录，不写入Git文档区")
@@ -204,7 +201,10 @@ def main():
         suite = alias_suite(suite)
     before = environment_snapshot(config)
     evaluator_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    report = run_suite(Rag(config, database=database), suite, args.generate)
+    rag = Rag(config)
+    if not rag.documents():
+        parser.error("PostgreSQL知识库为空；评测不会自动导入资料")
+    report = run_suite(rag, suite, args.generate)
     report.update(created_at=datetime.now(timezone.utc).isoformat(), config=config,
                   **before, evaluator_sha256=evaluator_sha,
                   run_consistent=before == environment_snapshot(config) and evaluator_sha == hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

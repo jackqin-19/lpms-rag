@@ -1,0 +1,108 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+from datetime import timedelta
+from unittest.mock import patch
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+from backend.knowledge.models import Revision, ProcessingTask, Unit
+from backend.knowledge.service import get_rag
+from rag_system.application import Rag
+from rag_system.config import load_config
+from tests.helpers import FakeClient
+
+class WorkspaceApiTests(TransactionTestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(prefix='zhiju-postgres-test-')
+        self.override=override_settings(KNOWLEDGE_ORIGINALS=Path(self.temp.name))
+        self.override.enable();self.addCleanup(self.temp.cleanup);self.addCleanup(self.override.disable)
+        self.rag=Rag(load_config(),client=FakeClient())
+        self.api_patch=patch('backend.knowledge.views.get_rag',return_value=self.rag);self.api_patch.start();self.addCleanup(self.api_patch.stop)
+        self.client=APIClient(enforce_csrf_checks=True)
+        response=self.client.get('/api/bootstrap');self.assertEqual(response.status_code,200)
+        self.headers={'HTTP_X_CSRFTOKEN':response.data['csrf_token']}
+    def post(self,path,data):return self.client.post('/api/'+path,data,format='json',**self.headers)
+    def add_doc(self,content='模拟测试原文，不能作为工程依据。',domain='loose_parts'):
+        row=self.rag.ingest('simulation.md',content.encode(),version='SIMULATED-1',metadata={'domain':domain,'language':'zh'})
+        self.rag.publish(row['id'],acknowledge_warnings=True)
+        return row
+    def test_postgres_status_has_real_empty_counts_and_requested_stack(self):
+        response=self.client.get('/api/status');self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data['database'],'PostgreSQL');self.assertEqual(response.data['published'],0)
+        self.assertEqual(len(response.data['directions']),4)
+        self.assertEqual(response.data['stack']['react'],'19.2.5')
+    def test_csrf_is_required_even_in_local_anonymous_workspace(self):
+        response=APIClient(enforce_csrf_checks=True).post('/api/ask',{'question':'模拟问题'},format='json')
+        self.assertEqual(response.status_code,403)
+        self.assertEqual(self.post('ask',{'question':'模拟问题','generate':False}).status_code,200)
+    def test_cross_origin_and_nonlocal_requests_are_rejected(self):
+        self.assertEqual(self.client.post('/api/ask',{'question':'模拟问题'},format='json',HTTP_ORIGIN='https://external.example',**self.headers).status_code,403)
+        self.assertEqual(self.client.get('/api/documents',REMOTE_ADDR='203.0.113.5').status_code,403)
+    def test_domain_filter_does_not_leak_other_device_direction(self):
+        self.add_doc(domain='rotating')
+        response=self.post('retrieve',{'question':'模拟测试原文','knowledge_filters':{'domain':'valves'}})
+        self.assertEqual(response.status_code,200);self.assertFalse(response.data['evidence'])
+        response=self.post('retrieve',{'question':'模拟测试原文','knowledge_filters':{'domain':'rotating'}})
+        self.assertEqual(len(response.data['evidence']),1)
+    def test_original_export_and_units_preserve_body_and_fingerprint(self):
+        row=self.add_doc();doc=self.client.get('/api/document/'+row['id']).data
+        self.assertEqual(doc['sha256'],hashlib.sha256('模拟测试原文，不能作为工程依据。'.encode()).hexdigest())
+        response=self.client.get('/api/original/'+row['id']);self.assertEqual(response.status_code,200)
+        self.assertEqual(b''.join(response.streaming_content),'模拟测试原文，不能作为工程依据。'.encode())
+        response.close()
+        units=self.client.get('/api/document/'+row['id']+'/units').data
+        self.assertEqual(units[0]['content'],'模拟测试原文，不能作为工程依据。')
+        self.assertEqual(self.client.get('/api/document/'+row['id']+'/export').data['source']['status'],'published')
+    def test_publish_new_version_switches_atomically_and_keeps_history(self):
+        old=self.add_doc();new=self.rag.ingest('simulation.md','新模拟原文。'.encode(),version='SIMULATED-2')
+        self.assertEqual(Revision.objects.get(pk=old['id']).status,'published')
+        result=self.post('publish',{'document_id':new['id'],'reviewed':True,'acknowledge_warnings':True})
+        self.assertEqual(result.status_code,200);self.assertEqual(Revision.objects.get(pk=old['id']).status,'superseded')
+        self.assertEqual(Revision.objects.filter(status='published').count(),1)
+        self.assertEqual(len(self.client.get('/api/document/'+new['id']+'/history').data['versions']),2)
+    def test_withdraw_removes_from_retrieval_without_deleting_original(self):
+        row=self.add_doc();self.assertEqual(self.post('withdraw',{'document_id':row['id'],'reason':'模拟测试撤回'}).status_code,200)
+        self.assertFalse(self.post('retrieve',{'question':'模拟原文'}).data['evidence'])
+        response=self.client.get('/api/original/'+row['id']);self.assertEqual(response.status_code,200);response.close()
+    def test_upload_is_queued_and_worker_creates_draft_not_auto_publication(self):
+        file=SimpleUploadedFile('simulation-en.txt',b'SIMULATED SOFTWARE TEST. Pump condition reference fixture only.')
+        response=self.client.post('/api/ingest',{'file':file,'version':'SIMULATED-1','metadata':json.dumps({'domain':'rotating','language':'en'})},format='multipart',**self.headers)
+        self.assertEqual(response.status_code,202);self.assertEqual(Revision.objects.count(),0)
+        with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
+        task=ProcessingTask.objects.get(pk=response.data['id']);self.assertEqual(task.status,'completed')
+        doc=Revision.objects.get(pk=task.result['id']);self.assertEqual(doc.status,'draft');self.assertEqual(doc.metadata['language'],'en')
+        self.assertEqual(self.client.get('/api/status').data['directions'][1]['drafts'],1)
+    def test_scanned_pdf_failure_is_recorded_without_replacing_published_knowledge(self):
+        self.add_doc()
+        from pypdf import PdfWriter
+        writer=PdfWriter();writer.add_blank_page(width=200,height=200);raw=io.BytesIO();writer.write(raw)
+        file=SimpleUploadedFile('simulation-scan.pdf',raw.getvalue(),content_type='application/pdf')
+        response=self.client.post('/api/ingest',{'file':file,'version':'SIMULATED-SCAN'},format='multipart',**self.headers)
+        self.assertEqual(response.status_code,202)
+        with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
+        task=ProcessingTask.objects.get(pk=response.data['id']);self.assertEqual(task.status,'failed');self.assertIn('OCR',task.error)
+        self.assertEqual(Revision.objects.filter(status='published').count(),1)
+    def test_contract_errors_and_missing_documents_are_explicit(self):
+        self.assertEqual(self.post('ask',{'question':'模拟问题','invented_field':True}).status_code,400)
+        self.assertEqual(self.post('ask',{'question':'模拟问题','knowledge_filters':{'domain':'invented'}}).status_code,400)
+        self.assertEqual(self.client.get('/api/document/not-a-source').status_code,404)
+    def test_vector_storage_and_model_version_survive_postgres_roundtrip(self):
+        row=self.add_doc();self.assertEqual(self.rag.reindex()['indexed'],1)
+        unit=Unit.objects.get(revision_id=row['id']);self.assertEqual(unit.vector,[1.0,0.5,0.25])
+        self.assertEqual(self.rag.status()['embedded'],1)
+    def test_reindex_queue_coalesces_duplicate_requests(self):
+        first=self.post('reindex',{});second=self.post('reindex',{})
+        self.assertEqual(first.status_code,202);self.assertEqual(first.data['id'],second.data['id'])
+    def test_expired_worker_lease_recovers_a_pending_index_job(self):
+        job=ProcessingTask.objects.create(kind='reindex',label='模拟恢复任务',status='running',attempts=1,lease_until=timezone.now()-timedelta(minutes=1))
+        with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
+        job.refresh_from_db();self.assertEqual(job.status,'completed');self.assertEqual(job.attempts,2)
+    def test_twice_interrupted_job_is_failed_explicitly(self):
+        job=ProcessingTask.objects.create(kind='reindex',label='模拟失败任务',status='running',attempts=2,lease_until=timezone.now()-timedelta(minutes=1))
+        call_command('rag_worker',once=True,verbosity=0)
+        job.refresh_from_db();self.assertEqual(job.status,'failed');self.assertIsNotNone(job.finished_at)

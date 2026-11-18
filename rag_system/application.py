@@ -48,13 +48,13 @@ class Rag:
     def status(self):
         return self.knowledge.status()
 
-    def retrieve(self, question, conditions=None, semantic=True, signal_facts=None, business_context=None):
+    def retrieve(self, question, conditions=None, semantic=True, signal_facts=None, business_context=None, knowledge_filters=None):
         request = AskRequest(question=question, known_conditions=conditions or {},
-            signal_facts=signal_facts or {}, business_context=business_context or {}, generate=False)
+            signal_facts=signal_facts or {}, business_context=business_context or {}, knowledge_filters=knowledge_filters or {}, generate=False)
         with self.model_lock:
             return self.retriever.retrieve(build_context(request), semantic)
 
-    def ask(self, question, conditions=None, signal_facts=None, generate=True, business_context=None):
+    def ask(self, question, conditions=None, signal_facts=None, generate=True, business_context=None, knowledge_filters=None):
         request = AskRequest(question=question, known_conditions=conditions or {},
-            signal_facts=signal_facts or {}, business_context=business_context or {}, generate=generate)
+            signal_facts=signal_facts or {}, business_context=business_context or {}, knowledge_filters=knowledge_filters or {}, generate=generate)
         return self.qa.ask(request)

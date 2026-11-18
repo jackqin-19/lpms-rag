@@ -1,8 +1,10 @@
-"""Stable Windows launcher entry point; HTTP handlers live in rag_system/api.py."""
-from rag_system.api import create_app
+"""Local Django/DRF and React workspace entry point."""
+import os
+os.environ.setdefault('DJANGO_SETTINGS_MODULE','backend.config.settings')
+from django.core.asgi import get_asgi_application
 from rag_system.config import load_config
 
-app = create_app()
+app = get_asgi_application()
 
 if __name__ == "__main__":
     import uvicorn

@@ -13,9 +13,10 @@ class RetrievalContext:
     prediction_query: str = ""
     used: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
+    knowledge_filters: dict = field(default_factory=dict)
 
     def public(self):
-        return {"question": self.question, "filters": self.filters, "context_query": self.context_query,
+        return {"question": self.question, "filters": self.filters, "knowledge_filters": self.knowledge_filters, "context_query": self.context_query,
                 "prediction_query": self.prediction_query, "used_fields": self.used,
                 "prediction_policy": "仅用于补充召回，不作事实、不硬过滤；保留原问题召回"}
 
@@ -27,6 +28,7 @@ def build_context(request: AskRequest):
     if len(json.dumps(facts, ensure_ascii=False)) > 6000:
         raise ValueError("信号结果过长，请只传计算结果与来源，不传原始波形")
     context = RetrievalContext(request.question)
+    context.knowledge_filters = request.knowledge_filters.model_dump(exclude_defaults=True)
     for key in ("equipment", "condition"):
         values = {value for value in (known.get(key), business.get(key), facts.get(key)) if value and value != "*"}
         if len(values) > 1:

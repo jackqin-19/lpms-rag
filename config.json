@@ -7,6 +7,7 @@
     "api_key_env": "RAG_API_KEY",
     "max_tokens": 768,
     "context_window": 4096,
+    "request_timeout": 60,
     "temperature": 0.1,
     "extra_body": {"reasoning_effort": "none"}
   },
