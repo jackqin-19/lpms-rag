@@ -1,6 +1,6 @@
 # 组件来源与核对记录
 
-2026-11-18 按用户要求清空本地知识库。公开原始资料、官方发布页、原件哈希与题录保留在 `knowledge_sources`，仅供重新筛选。原有知识片段、向量、数据库及数据库备份均已删除，当前没有已入库资料；此前字数与测试结果只作为历史处理记录。
+2026-11-18 按用户要求清空本地知识库。原有知识片段、向量、数据库及数据库备份均已删除，当前没有已入库资料。仓库不附带专业原件和旧知识正文；当前资料获取状态见 [资料台账](docs/registers/source_register.csv)，不把历史保留说明、字数或测试结果当作当前资源成果。
 
 核对日期：2026-11-17。技术能力和许可参考下列官方来源；发布项目时应按实际使用版本附带许可证及要求的声明。
 
@@ -22,4 +22,17 @@
 | python-docx | https://github.com/python-openxml/python-docx | MIT |
 | CPython | https://docs.python.org/3.12/license.html | PSF 许可；3.12.14 从本机已提供的独立运行时复制，许可随运行时保留 |
 
-历史示例来源：早期三份流程示例均为手写演示文本，未作为正式文献、核电阈值、专家意见或真实案例使用。当前公开参考资料与采购方正式项目资料的范围见 `knowledge_sources/README.md`。
+历史示例来源：早期三份流程示例均为手写演示文本，未作为正式文献、核电阈值、专家意见或真实案例使用。公开参考资料与采购方正式资料的范围见 [知识治理规范](docs/KNOWLEDGE_GOVERNANCE.md)。
+
+## 企业级目标的技术参考
+
+以下仅核对官方能力说明，组件尚未因文档整理而部署。正式引入前冻结版本、代码与模型权重许可、第三方依赖、离线包及完整性清单；不以开源项目名称代替许可核对。
+
+| 候选/目标 | 官方来源 | 本次设计使用的依据与待验证项 |
+|---|---|---|
+| PostgreSQL全文检索 | https://www.postgresql.org/docs/current/textsearch-controls.html | 词项、查询和排序能力；中文词项处理需应用侧设计，FTS排序不等于BM25 |
+| pgvector | https://github.com/pgvector/pgvector | 可与全文检索组合；目标评测过滤下召回、精确/近似索引、资源及版本兼容 |
+| Docling | https://docling-project.github.io/docling/concepts/docling_document/ | 文档层级、表格、图片和出处模型；需验证中文资料及OCR依赖，尚未部署 |
+| OWASP提示注入参考 | https://genai.owasp.org/llmrisk/llm01-prompt-injection/ | 文档可含间接指令，RAG或微调不能单独消除风险；权限应由服务端独立执行 |
+
+企业级目标细节见 [目标架构](docs/ENTERPRISE_ARCHITECTURE.md)。这些来源不计入LPMS实体知识正文。

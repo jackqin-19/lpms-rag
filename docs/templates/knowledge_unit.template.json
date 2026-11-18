@@ -1,0 +1,33 @@
+{
+  "schema_version": "knowledge-unit.v1-draft",
+  "template_only": true,
+  "unit_id": "",
+  "source_id": "",
+  "source_revision_id": "",
+  "content": "",
+  "metadata": {
+    "title": "",
+    "entity_type": "pending_domain_review",
+    "parent_unit_id": null,
+    "sequence": null,
+    "source_locator": {
+      "pdf_page": null,
+      "printed_page": "",
+      "section": "",
+      "clause": "",
+      "source_block": null,
+      "bounding_box": null
+    },
+    "content_sha256": "",
+    "applicability_status": "unknown",
+    "conditions": [],
+    "exceptions": [],
+    "relations": [],
+    "attachments": [],
+    "clause_complete": null,
+    "processing_manifest_id": "",
+    "review_record_id": "",
+    "count_eligibility": "pending",
+    "excluded_reason": ""
+  }
+}

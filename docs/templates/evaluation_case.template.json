@@ -1,0 +1,37 @@
+{
+  "schema_version": "evaluation-case.v1-draft",
+  "template_only": true,
+  "case_id": "",
+  "requirement_ids": [],
+  "category": "",
+  "split": "unassigned",
+  "request": {
+    "question": "",
+    "known_conditions": {},
+    "business_context": {},
+    "signal_facts": {},
+    "generate": false
+  },
+  "expected": {
+    "answerable": null,
+    "required_evidence_groups": [],
+    "allowed_claims": [],
+    "forbidden_inferences": [],
+    "expected_refusal_or_warning": "",
+    "expected_http_status": null
+  },
+  "gold_review": {
+    "status": "unbound",
+    "reviewer": "",
+    "source_revision_ids": [],
+    "record_location": ""
+  },
+  "run": {
+    "status": "not_run",
+    "code_commit": "",
+    "corpus_snapshot": "",
+    "model_manifest": "",
+    "config_manifest": "",
+    "result_location": ""
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": "source-intake.v1-draft",
+  "template_only": true,
+  "source_id": "",
+  "title": "",
+  "source_kind": "reference",
+  "provided_by": "",
+  "received_on": null,
+  "source_url": "",
+  "revision": {
+    "version": "",
+    "effective_from": null,
+    "supersedes_revision_id": null,
+    "sha256": "",
+    "original_location": "",
+    "file_complete": null
+  },
+  "rights": {
+    "status": "unknown",
+    "evidence_location": "",
+    "allowed_processing": [],
+    "allowed_audience": "",
+    "redistribution_allowed": null
+  },
+  "applicability": {
+    "status": "unknown",
+    "equipment": [],
+    "reactor_type": [],
+    "conditions": [],
+    "exclusions": [],
+    "basis_location": ""
+  },
+  "processing_coverage": {
+    "page_count": null,
+    "text_pages": [],
+    "scan_pages": [],
+    "table_or_formula_pages": [],
+    "unprocessed_pages": [],
+    "attachments_received": [],
+    "warnings": []
+  },
+  "review": {
+    "status": "pending",
+    "reviewer": "",
+    "review_record_location": "",
+    "decision": ""
+  },
+  "count_eligibility": {
+    "status": "pending",
+    "included_unit_ids": [],
+    "excluded_unit_ids": [],
+    "basis": ""
+  }
+}
