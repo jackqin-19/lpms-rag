@@ -24,11 +24,16 @@ class QAService:
             mode, usage = "缺少证据", {}
             validation = {"reference_ids": "not_applicable", "claim_support": "not_automatically_verified"}
             if not evidence:
-                answer = "当前已发布资料中没有找到可用证据。请补充资料或核对监测背景，不能据此判断故障或给出工程阈值。"
+                if stats.get("missing_document_ids"):
+                    answer = "当前可检索范围未找到指定资料：" + "、".join(stats["missing_document_ids"]) + "。请提供对应版本原件；不能用其他文献替代回答。"
+                else:
+                    answer = "当前已发布资料中没有找到可用证据。请补充资料或核对监测背景，不能据此判断故障或给出工程阈值。"
             else:
                 answer = "\n\n".join(f'[{item["citation"]}] {item["content"]}' for item in evidence)
                 mode = "原文摘录"
-                if request.generate:
+                # A partial set of explicitly requested documents cannot support
+                # a complete comparison. Keep available originals and the gap.
+                if request.generate and not stats.get("missing_document_ids"):
                     conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
                     candidates = list(evidence)
                     while candidates:

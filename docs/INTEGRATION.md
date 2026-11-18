@@ -49,6 +49,8 @@
 
 `notices`为兼容性新增数组，每项含`code`、`message`、`display`；display为warning（醒目）、note（简洁提示）或detail（可折叠说明）。例如applicability_unknown为note、reference_ids_checked/context_reduced为detail、incomplete_evidence/generation_fallback为warning。旧warnings数组保持全部文字，原有客户端不必立即修改。stats新增repeated_passages_skipped和focused_category_lookup，分别说明同版重复剔除及狭义类别查找规则是否启用，不表示专业正确率。
 
+后续兼容新增：`stats.focused_condition_lookup`和`focused_inclusion_lookup`表示单段报警分支/包含清单规则是否使用；`requested_document_ids`与`missing_document_ids`记录问题中明确的CN专利编号及当前检索范围缺失项。`requested_document_missing`为醒目notice。全部缺失时mode为“缺少证据”，不调用回答模型；部分指定文献缺失时返回已有原文，mode为“原文摘录”，不生成完整比较答案。未写编号的普通问答维持原流程；其他编号类型尚未支持此约束。
+
 编号说明书的unit_metadata可含pdf_pages、source_spans和source_incomplete。source_spans的start/end为当前content中的Python字符偏移（end不包含），content_sha256对应这个范围的UTF-8文本；父段补回时同步调整偏移。clause_incomplete同时反映未补齐父段和来源边界不完整。完整页号保存在pdf_pages，pdf_page保留首个页号兼容旧客户端。
 
 ## 资料生命周期

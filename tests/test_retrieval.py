@@ -169,6 +169,14 @@ class RetrievalTests(RagTestCase):
             with self.assertRaisesRegex(RuntimeError, "有效引用"):
                 chat.generate("核查", {}, {}, evidence)
 
+    def test_reference_only_lines_are_rejected_instead_of_treating_them_as_claim_support(self):
+        self.add_document("报警核查需要查看原件。")
+        evidence, _, _ = self.rag.retrieve("报警核查", semantic=False)
+        chat = OpenAIChatClient(self.config)
+        with patch("rag_system.models.client.post_json", return_value={"choices": [{"message": {"content": "模拟结论。\n[E1]"}}]}):
+            with self.assertRaisesRegex(RuntimeError, "单独成行"):
+                chat.generate("核查", {}, {}, evidence)
+
     def test_empty_library_never_calls_generation(self):
         result = self.rag.ask("传感器报警")
         self.assertEqual(result["mode"], "缺少证据")

@@ -27,6 +27,7 @@
 ## 验证与交付
 
 - 功能变化运行相关回归；必要时运行 `D:\RAGRuntime\venv\Scripts\python.exe -B -m unittest discover -s tests -v`。
+- 修改检索或生成策略时，使用`docs/EVALUATION_WORKFLOW.md`中的固定集记录修改前后对照；资料或本地模型缺失时如实记录未运行，不自动下载或入库。自动检查通过后仍复查限定词、重复项和引用归属，不把开发集当作独立专业效果评测。
 - 只改文档时检查链接、模板、状态及 `git diff --check`，不反复加载模型。
 - 知识库只读检查：`D:\RAGRuntime\venv\Scripts\python.exe -B scripts/audit_collection.py`。空库不应被检查过程创建或填充。
 - 不以软件测试、引用编号存在或生成流畅度代替专业效果评测。效果、容量、权限和恢复能力需各自提供验证记录。

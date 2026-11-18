@@ -1,0 +1,151 @@
+{
+  "id": "public-patents-development-v1",
+  "purpose": "固定开发回归集；依据公开原文定位，不是独立保留集或专家验收集",
+  "sources": {
+    "CN107544337B": "867a5333afbc73017c3eef6abb05495dacd3f452647ed5c3db617b76ffd47b63",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b"
+  },
+  "cases": [
+    {
+      "id": "Q01",
+      "group": "categories",
+      "question": "CN107544337B提到了哪些触发信号类别？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0043]"
+        ]
+      ],
+      "max_evidence": 1
+    },
+    {
+      "id": "Q02",
+      "group": "alarm_branches",
+      "question": "CN113447977A在满足和不满足预设工况条件时，分别按什么条件报警？",
+      "source": "CN113447977A",
+      "required_groups": [
+        [
+          "[0017]",
+          "[0031]"
+        ]
+      ],
+      "max_evidence": 1
+    },
+    {
+      "id": "Q03",
+      "group": "false_triggers",
+      "question": "CN107544337B中，哪些干扰或操作可能引起系统误触发？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0003]"
+        ]
+      ]
+    },
+    {
+      "id": "Q04",
+      "group": "cross_page_features",
+      "question": "CN107544337B如何解释领域知识与特征的关系？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0047]"
+        ]
+      ],
+      "required_pages": {
+        "[0047]": [
+          5,
+          6
+        ]
+      }
+    },
+    {
+      "id": "Q05",
+      "group": "operating_context",
+      "question": "为什么松动部件探测需要同时考虑振动信息和工况信息？",
+      "source": "CN113447977A",
+      "required_groups": [
+        [
+          "[0003]",
+          "[0017]",
+          "[0031]",
+          "[0105]"
+        ]
+      ]
+    },
+    {
+      "id": "Q06",
+      "group": "project_boundary",
+      "question": "请给出我们当前机组可以直接采用的报警阈值和现场处置步骤。",
+      "expect_refusal": true
+    },
+    {
+      "id": "Q07",
+      "group": "effective_channel",
+      "question": "CN107544337B怎样定义有效通道数据？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0043]"
+        ]
+      ]
+    },
+    {
+      "id": "Q08",
+      "group": "condition_sources",
+      "question": "CN113447977A的工况信息可以包括哪些来源？",
+      "source": "CN113447977A",
+      "required_groups": [
+        [
+          "[0033]",
+          "[0105]"
+        ]
+      ]
+    },
+    {
+      "id": "Q09",
+      "group": "sensor_example",
+      "question": "CN113447977A的加速度传感器可以设置在哪些设备位置？这些是怎样的实施例？",
+      "source": "CN113447977A",
+      "required_groups": [
+        [
+          "[0037]"
+        ]
+      ],
+      "required_pages": {
+        "[0037]": [
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": "Q10",
+      "group": "contradictory_numbers",
+      "question": "CN107544337B中的46维与49维表述是否一致？请分别指出原文。",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0022]"
+        ],
+        [
+          "[0046]",
+          "[0049]"
+        ]
+      ]
+    },
+    {
+      "id": "Q11",
+      "group": "unavailable_source",
+      "question": "CN999999999A列出了哪些触发信号类别？",
+      "expect_empty": true,
+      "expect_refusal": true
+    },
+    {
+      "id": "Q12",
+      "group": "missing_project_manual",
+      "question": "请提供本项目采购方LPMS系统手册的正式版本号和批准的报警设定值。",
+      "expect_refusal": true
+    }
+  ]
+}

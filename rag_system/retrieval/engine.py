@@ -4,6 +4,8 @@ import json
 import math
 import re
 
+from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, patent_ids, repeated_passage, row_patent_ids
+
 STOP = {"什么", "哪些", "如何", "怎么", "是否", "可以", "需要", "这个", "我们", "一个", "哪里", "为什么"}
 
 
@@ -37,17 +39,6 @@ def bm25(rows, query, counts, lengths, average, df):
     return sorted(result, key=lambda item: (-item[1], item[0]))
 
 
-def _text_key(text):
-    return re.sub(r"[^a-z0-9\u4e00-\u9fff]", "", text.lower())
-
-
-def _repeated_passage(content, selected):
-    """Remove identical/contained passages only within the same source revision."""
-    key = _text_key(content)
-    return any(key == _text_key(item["content"]) or
-               (len(key) >= 40 and key in _text_key(item["content"])) for item in selected)
-
-
 def _explicit_category_lookup(context, row):
     # Narrow evidence sufficiency rule: a named document, a request for its
     # categories, and an explicit counted enumeration in the leading paragraph.
@@ -55,6 +46,7 @@ def _explicit_category_lookup(context, row):
     question = context.question
     code = row["_source"].get("code") or row["version"]
     return (not context.context_query and not context.prediction_query
+        and len(patent_ids(question)) <= 1
         and len(code) >= 6 and code.casefold() in question.casefold()
         and re.search(r"哪些.*(?:类别|种类|类型)|(?:类别|种类|类型).*(?:哪些|什么)", question)
         and not re.search(r"为什么|原因|如何|怎么|比较|区别|是否|分别.*(?:依据|方法)", question)
@@ -80,6 +72,13 @@ class RetrievalEngine:
         def warn(code, message, display="warning"):
             warnings.append(message)
             notices.append({"code": code, "message": message, "display": display})
+        requested = patent_ids(context.question)
+        available = set().union(*(row_patent_ids(row) for row in rows)) if rows else set()
+        missing = [code for code in requested if code not in available]
+        if requested:
+            rows = [row for row in rows if row_patent_ids(row).intersection(requested)]
+        if missing:
+            warn("requested_document_missing", "当前可检索范围未找到指定资料版本：" + "、".join(missing) + "；不会用其他文献代替。")
         counts = [collections.Counter(tokens(row["title"] + " " + row["heading"] + " " + row["content"])) for row in rows]
         lengths = [sum(count.values()) for count in counts]
         average = sum(lengths)/max(1, len(rows)) or 1
@@ -129,17 +128,18 @@ class RetrievalEngine:
             first = keyword_ranking[0][0] if keyword_ranking else max(question_ids, key=lambda cid: (scores[cid], cid))
             order = [first] + [cid for cid in order if cid != first]
         lookup = {row["id"]: row for row in rows}
-        enumeration = next((cid for cid in order if cid in question_ids and
-                            _explicit_category_lookup(context, lookup[cid])), None)
-        if enumeration:
-            order = [enumeration] + [cid for cid in order if cid != enumeration]
+        focused_candidate = next((cid for cid in order if cid in question_ids and
+                            (_explicit_category_lookup(context, lookup[cid]) or direct_alarm_branches(context, lookup[cid])
+                             or direct_inclusion(context, lookup[cid]))), None)
+        if focused_candidate:
+            order = [focused_candidate] + [cid for cid in order if cid != focused_candidate]
         parents = collections.defaultdict(list)
         for row in rows:
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
             if parent:
                 parents[(row["doc_id"], parent)].append(row)
         out, seen = [], set()
-        repeated_count, focused_lookup = 0, False
+        repeated_count, focused_lookup, focused_branches, focused_inclusion = 0, False, False, False
         budget = self.config["retrieval"].get("max_evidence_chars", 1000)
         for cid in order:
             if cid in seen:
@@ -152,7 +152,7 @@ class RetrievalEngine:
             if len(content) > budget:
                 continue
             same_source = [item for item in out if item["doc_id"] == row["doc_id"]]
-            if _repeated_passage(content, same_source):
+            if repeated_passage(content, same_source):
                 seen.update(item["id"] for item in group)
                 repeated_count += 1
                 continue
@@ -181,6 +181,12 @@ class RetrievalEngine:
             if len(out) == 1 and not unit["clause_incomplete"] and _explicit_category_lookup(context, row):
                 focused_lookup = True
                 break
+            if len(out) == 1 and not unit["clause_incomplete"] and direct_alarm_branches(context, {**row, "content": content}):
+                focused_branches = True
+                break
+            if len(out) == 1 and not unit["clause_incomplete"] and direct_inclusion(context, {**row, "content": content}):
+                focused_inclusion = True
+                break
             if len(out) >= self.config["retrieval"].get("top_k", 3):
                 break
         if any(e["applicability"]["unknown_fields"] or e["applicability"]["status"] == "unknown" for e in out):
@@ -189,4 +195,7 @@ class RetrievalEngine:
             warn("incomplete_evidence", "部分原文未完整取回或来源边界待核对，已标记片段不完整，请核对全文。")
         return out, warnings, {"lexical_candidates": len(lexical_ids), "semantic_candidates": len(dense_ids),
                                "vector_ready": len(eligible), "context": context.public(), "notices": notices,
-                               "repeated_passages_skipped": repeated_count, "focused_category_lookup": focused_lookup}
+                               "repeated_passages_skipped": repeated_count, "focused_category_lookup": focused_lookup,
+                               "focused_condition_lookup": focused_branches,
+                               "focused_inclusion_lookup": focused_inclusion,
+                               "requested_document_ids": requested, "missing_document_ids": missing}

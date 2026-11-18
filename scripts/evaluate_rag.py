@@ -1,0 +1,154 @@
+"""Repeatable local evaluation; never ingest or publish evaluation text.
+
+Checks locate frozen source passages and software constraints. They do NOT
+automatically judge engineering applicability or support of every model claim.
+Detailed reports stay in an ignored local output directory.
+"""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from rag_system.application import Rag
+from rag_system.config import load_config
+from rag_system.models.client import REFUSAL
+
+
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def check_case(case, result, generated):
+    evidence = result["evidence"]
+    checks = []
+
+    def add(name, passed):
+        checks.append({"check": name, "passed": bool(passed)})
+
+    if case.get("source"):
+        add("source_scope", all(item["version"] == case["source"] for item in evidence))
+    for index, alternatives in enumerate(case.get("required_groups", []), 1):
+        matches = [item for item in evidence if item["version"] == case["source"]
+                   and item["unit_metadata"].get("clause") in alternatives]
+        add(f"required_group_{index}", any(not item["unit_metadata"].get("clause_incomplete") for item in matches))
+    for clause, pages in case.get("required_pages", {}).items():
+        add("pages_" + clause, any(item["unit_metadata"].get("clause") == clause
+            and item["unit_metadata"].get("pdf_pages") == pages for item in evidence))
+    if "max_evidence" in case:
+        add("evidence_count", len(evidence) <= case["max_evidence"])
+    if case.get("expect_empty"):
+        add("empty_for_missing_source", not evidence)
+    if case.get("expect_refusal") and not generated:
+        checks.append({"check": "explicit_refusal", "passed": None, "reason": "未启用生成，本次不判断回答拒答"})
+    if generated:
+        add("generation_or_missing_evidence", result["mode"] in ("本地模型生成", "缺少证据"))
+        if case.get("expect_refusal"):
+            add("explicit_refusal", result["answer"] == REFUSAL or (not evidence and result["mode"] == "缺少证据"))
+        elif case.get("required_groups"):
+            add("not_refused", result["answer"] != REFUSAL and bool(evidence))
+            refs = set(re.findall(r"\[(E\d+)\]", result["answer"]))
+            add("valid_reference_ids", bool(refs) and refs <= {item["citation"] for item in evidence})
+    return checks
+
+
+def validate_suite(suite, rows):
+    cases = suite.get("cases", [])
+    if not cases or len({case["id"] for case in cases}) != len(cases):
+        raise ValueError("评测问题不能为空，编号必须唯一")
+    for code, sha in suite["sources"].items():
+        source_rows = [row for row in rows if row["version"] == code and row["sha256"] == sha]
+        if not source_rows:
+            raise ValueError(f"评测资料缺失或原件指纹已变化：{code}；本次不能作同库对照")
+    for case in cases:
+        if not case.get("required_groups") and not case.get("expect_refusal"):
+            raise ValueError("每题必须有必要证据组或资料不足预期：" + case["id"])
+        for group in case.get("required_groups", []):
+            if not group or not any(row["version"] == case["source"]
+                    and json.loads(row["metadata"]).get("clause") in group for row in rows):
+                raise ValueError("必要证据组未在当前发布库找到：" + case["id"])
+
+
+def run_suite(rag, suite, generated=False):
+    rows = rag.repository.published_units()
+    validate_suite(suite, rows)
+    snapshot = [{"id": row["id"], "sha256": row["sha256"], "content_sha256": hashlib.sha256(row["content"].encode()).hexdigest(),
+                 "metadata": row["metadata"], "embed_model": row["embed_model"], "vector_sha256": hashlib.sha256((row["vector"] or "").encode()).hexdigest()}
+                for row in sorted(rows, key=lambda row: row["id"])]
+    results = []
+    for case in suite["cases"]:
+        try:
+            result = rag.ask(case["question"], generate=generated, **case.get("inputs", {}))
+            checks = check_case(case, result, generated)
+            assessed = [item["passed"] for item in checks if item["passed"] is not None]
+            results.append({"id": case["id"], "group": case["group"], "question": case["question"],
+                "passed": all(assessed) if assessed else None, "checks": checks,
+                "answer_review": "not_reviewed" if generated else "not_generated", "result": result})
+        except Exception as error:
+            results.append({"id": case["id"], "passed": False, "error": str(error)[:500]})
+        status = results[-1]["passed"]
+        print(case["id"], "PENDING" if status is None else "PASS" if status else "FAIL", flush=True)
+    return {"suite": suite["id"], "suite_sha256": fingerprint(suite), "snapshot_sha256": fingerprint(snapshot),
+            "generated": generated, "cases": results, "passed": sum(item["passed"] is True for item in results),
+            "failed": sum(item["passed"] is False for item in results), "pending": sum(item["passed"] is None for item in results),
+            "total": len(results), "note": "仅自动检查冻结出处、数量和软件边界；逐结论支持与工程适用性未经自动验证。"}
+
+
+def compare_reports(current, baseline):
+    compatible = all(current[key] == baseline[key] for key in ("suite_sha256", "snapshot_sha256", "generated"))
+    compatible = compatible and all(current.get("config", {}).get(key) == baseline.get("config", {}).get(key)
+                                    for key in ("llm", "embedding"))
+    if not compatible:
+        raise ValueError("问题集、发布库快照、模型配置或生成模式不同，不能作直接回归对照")
+    before = {case["id"]: case for case in baseline["cases"]}
+    check_regressions = []
+    for case in current["cases"]:
+        previous_checks = {item["check"]: item["passed"] for item in before[case["id"]].get("checks", [])}
+        for item in case.get("checks", []):
+            if previous_checks.get(item["check"]) is True and item["passed"] is False:
+                check_regressions.append({"id": case["id"], "check": item["check"]})
+    return {"regressions": [case["id"] for case in current["cases"] if before[case["id"]]["passed"] is True and case["passed"] is False],
+            "improved": [case["id"] for case in current["cases"] if before[case["id"]]["passed"] is False and case["passed"] is True],
+            "check_regressions": check_regressions}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", type=Path, default=ROOT / "docs/evaluation/public_patents_v1.json")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--generate", action="store_true")
+    args = parser.parse_args()
+    database = ROOT / "data/knowledge.db"
+    if not database.is_file():
+        parser.error("本机知识库不存在；评测不会创建或导入空库")
+    output = args.output.resolve()
+    if not output.is_relative_to((ROOT / "output").resolve()):
+        parser.error("完整结果仅允许写入本机output目录，不写入Git文档区")
+    if output.exists():
+        parser.error("结果文件已存在，请使用新文件名保留历史记录")
+    config = load_config()
+    report = run_suite(Rag(config, database=database), json.loads(args.suite.read_text(encoding="utf-8")), args.generate)
+    report.update(created_at=datetime.now(timezone.utc).isoformat(), config=config,
+                  code_sha256=fingerprint({str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in sorted((ROOT / "rag_system").rglob("*.py"))}),
+                  commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                  code_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True)))
+    if args.baseline:
+        report["comparison"] = compare_reports(report, json.loads(args.baseline.read_text(encoding="utf-8")))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({key: report[key] for key in ("passed", "failed", "pending", "total", "note")}, ensure_ascii=False))
+    if "comparison" in report:
+        print(json.dumps(report["comparison"], ensure_ascii=False))
+    return 1 if report["failed"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
