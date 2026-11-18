@@ -70,3 +70,5 @@ source_kind枚举：project_document、standard、research、case_report、publi
 ## 部署边界
 
 仅监听本机，未实现生产级身份认证和多人审批。模型离线、上下文超限、引用编号不合法时返回原文摘录及warnings。RAG_DATABASE环境变量可指定独立的测试数据库；测试不应使用默认data/knowledge.db。
+
+真实资料的上下文预算修复：同一来源的版本/范围/适用性信息在模型输入中仅保留一次；超限时依次减少末尾完整证据单元并在warnings提示，不裁断原文或丢弃业务条件。若一份完整证据仍放不下，回退原文。stats分别报告retrieved_evidence_count与generation_evidence_count。

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 from rag_system.contracts import AskRequest
-from rag_system.models.client import ModelClient, OpenAIChatClient
+from rag_system.models.client import ContextBudgetExceeded, ModelClient, OpenAIChatClient
 from rag_system.retrieval.context import build_context
 from tests.helpers import RagTestCase
 
@@ -105,6 +105,20 @@ class RetrievalTests(RagTestCase):
         self.assertEqual(payload["signal_facts"]["source"], "模拟")
         self.assertEqual(payload["evidence"][0]["original_text"], evidence[0]["content"])
 
+    def test_source_metadata_is_deduplicated_without_changing_original_evidence(self):
+        self.add_document("# 甲\n报警核查说明。\n# 乙\n报警核查补充说明。")
+        evidence, _, _ = self.rag.retrieve("报警核查", semantic=False)
+        self.assertEqual(len(evidence), 2)
+        chat = OpenAIChatClient(self.config)
+        with patch("rag_system.models.client.post_json", return_value={"choices": [{"message": {"content": "软件测试。[E1]"}}]}) as post:
+            chat.generate("报警核查", {}, {}, evidence)
+        payload = json.loads(post.call_args.args[1]["messages"][1]["content"])
+        self.assertEqual(len(payload["sources"]), 1)
+        for original, item in zip(evidence, payload["evidence"]):
+            self.assertEqual(item["original_text"], original["content"])
+            self.assertEqual(item["citation"], original["citation"])
+            self.assertIn(item["source_id"], payload["sources"])
+
     def test_invalid_reference_is_rejected(self):
         self.add_document("报警核查需要查看原件。")
         evidence, _, _ = self.rag.retrieve("报警核查", semantic=False)
@@ -117,3 +131,28 @@ class RetrievalTests(RagTestCase):
         result = self.rag.ask("传感器报警")
         self.assertEqual(result["mode"], "缺少证据")
         self.assertEqual(self.client.generate_calls, [])
+
+    def test_budget_retry_removes_whole_evidence_and_keeps_returned_citations_consistent(self):
+        for index in range(3):
+            self.add_document(f"报警核查第{index}份完整来源说明。", filename=f"source-{index}.md")
+        attempts = []
+        def generate(question, conditions, facts, evidence):
+            attempts.append(evidence)
+            if len(evidence) > 1:
+                raise ContextBudgetExceeded("too long before HTTP")
+            return "软件测试回答。[E1]", {}
+        with patch.object(self.client, "generate", side_effect=generate):
+            result = self.rag.ask("报警核查")
+        self.assertEqual([len(items) for items in attempts], [3, 2, 1])
+        self.assertEqual(len(result["evidence"]), 1)
+        self.assertEqual(result["evidence"][0]["content"], attempts[0][0]["content"])
+        self.assertEqual(result["stats"]["generation_evidence_count"], 1)
+        self.assertTrue(any("预算受限" in warning for warning in result["warnings"]))
+
+    def test_single_oversized_evidence_falls_back_without_losing_original(self):
+        self.add_document("报警核查应保留原文。")
+        with patch.object(self.client, "generate", side_effect=ContextBudgetExceeded("too long")):
+            result = self.rag.ask("报警核查")
+        self.assertEqual(result["mode"], "原文摘录")
+        self.assertEqual(len(result["evidence"]), 1)
+        self.assertIn("报警核查应保留原文。", result["answer"])

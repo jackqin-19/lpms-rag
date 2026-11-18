@@ -1,6 +1,7 @@
 """Keep retrieval, generation and verification states distinct."""
 import time
 
+from rag_system.models.client import ContextBudgetExceeded
 from rag_system.retrieval.context import build_context
 
 
@@ -13,6 +14,8 @@ class QAService:
         context = build_context(request)
         with self.model_lock:
             evidence, warnings, stats = self.retriever.retrieve(context)
+            stats["retrieved_evidence_count"] = len(evidence)
+            stats["generation_evidence_count"] = 0
             mode, usage = "缺少证据", {}
             validation = {"reference_ids": "not_applicable", "claim_support": "not_automatically_verified"}
             if not evidence:
@@ -21,15 +24,30 @@ class QAService:
                 answer = "\n\n".join(f'[{item["citation"]}] {item["content"]}' for item in evidence)
                 mode = "原文摘录"
                 if request.generate:
-                    try:
-                        conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
-                        answer, usage = self.client.generate(request.question, conditions,
-                            request.signal_facts.model_dump(exclude_defaults=True), evidence)
-                        mode = "本地模型生成"
-                        validation["reference_ids"] = "checked"
-                        warnings.append("引用编号已检查；每项结论是否被原文支持仍需核对，不代表自动完成专业审查。")
-                    except Exception as error:
-                        warnings.append("模型生成未采用，返回原文摘录：" + str(error)[:220])
+                    conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
+                    candidates = list(evidence)
+                    while candidates:
+                        try:
+                            answer, usage = self.client.generate(request.question, conditions,
+                                request.signal_facts.model_dump(exclude_defaults=True), candidates)
+                            dropped = len(evidence) - len(candidates)
+                            if dropped:
+                                warnings.append(f"上下文预算受限，本次使用前{len(candidates)}份完整证据（检索共{len(evidence)}份）；需要更全面依据时请细化问题或查看原文。")
+                            evidence = candidates
+                            mode = "本地模型生成"
+                            stats["generation_evidence_count"] = len(evidence)
+                            validation["reference_ids"] = "checked"
+                            warnings.append("引用编号已检查；每项结论是否被原文支持仍需核对，不代表自动完成专业审查。")
+                            break
+                        except ContextBudgetExceeded:
+                            # This exception is raised before HTTP. No oversized
+                            # prompt is sent and no source text is cut mid-unit.
+                            candidates = candidates[:-1]
+                            if not candidates:
+                                warnings.append("即使一份完整证据也超过当前输入预算，返回原文摘录；请缩短问题或信号结果。")
+                        except Exception as error:
+                            warnings.append("模型生成未采用，返回原文摘录：" + str(error)[:220])
+                            break
         self.repository.audit_answer(request.question, evidence, mode, warnings, context.used)
         return {"answer": answer, "mode": mode, "evidence": evidence, "warnings": warnings,
             "signal_facts": request.signal_facts.model_dump(exclude_defaults=True),
