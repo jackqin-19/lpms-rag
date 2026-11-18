@@ -3,8 +3,10 @@ import collections
 import json
 import math
 import re
+from dataclasses import replace
 
-from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, patent_ids, repeated_passage, row_patent_ids
+from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, heading_fragment, patent_ids, repeated_passage, row_patent_ids
+from rag_system.retrieval.scope import parse_scope
 
 STOP = {"什么", "哪些", "如何", "怎么", "是否", "可以", "需要", "这个", "我们", "一个", "哪里", "为什么"}
 
@@ -47,7 +49,7 @@ def _explicit_category_lookup(context, row):
     code = row["_source"].get("code") or row["version"]
     return (not context.context_query and not context.prediction_query
         and len(patent_ids(question)) <= 1
-        and len(code) >= 6 and code.casefold() in question.casefold()
+        and len(code) >= 6 and (code.upper() in patent_ids(question) or code.casefold() in question.casefold())
         and re.search(r"哪些.*(?:类别|种类|类型)|(?:类别|种类|类型).*(?:哪些|什么)", question)
         and not re.search(r"为什么|原因|如何|怎么|比较|区别|是否|分别.*(?:依据|方法)", question)
         and re.search(r"类别|种类|类型", row["content"])
@@ -72,13 +74,29 @@ class RetrievalEngine:
         def warn(code, message, display="warning"):
             warnings.append(message)
             notices.append({"code": code, "message": message, "display": display})
-        requested = patent_ids(context.question)
+        scope = parse_scope(context.question)
+        requested = scope.documents
+        explicit_locators = any(scope.clauses.values())
         available = set().union(*(row_patent_ids(row) for row in rows)) if rows else set()
         missing = [code for code in requested if code not in available]
+        missing_locators = [{"document": code, "clause": clause} for code, clauses in scope.clauses.items()
+                            for clause in clauses if code in available and not any(
+                                code in row_patent_ids(row) and row["_unit"].get("clause") == clause for row in rows)]
         if requested:
-            rows = [row for row in rows if row_patent_ids(row).intersection(requested)]
+            rows = [row for row in rows if any(code in row_patent_ids(row) and
+                    (not scope.clauses.get(code) or row["_unit"].get("clause") in scope.clauses[code]) for code in requested)]
+        if scope.unscoped_clauses:
+            rows = []
+            warn("ambiguous_source_locator", "问题指定了段号，但未指定资料公开号；请同时给出CN专利编号，避免混用不同文献的同号段落。")
         if missing:
             warn("requested_document_missing", "当前可检索范围未找到指定资料版本：" + "、".join(missing) + "；不会用其他文献代替。")
+        if missing_locators:
+            warn("requested_locator_missing", "当前已发布知识中未找到指定段落：" + "、".join(item["document"]+item["clause"] for item in missing_locators)
+                 + "；不以其他段落代替，不能据此判断原件不存在该段。")
+        headings_skipped = 0
+        if not explicit_locators:
+            headings_skipped = sum(heading_fragment(row["content"]) for row in rows)
+            rows = [row for row in rows if not heading_fragment(row["content"])]
         counts = [collections.Counter(tokens(row["title"] + " " + row["heading"] + " " + row["content"])) for row in rows]
         lengths = [sum(count.values()) for count in counts]
         average = sum(lengths)/max(1, len(rows)) or 1
@@ -133,6 +151,31 @@ class RetrievalEngine:
                              or direct_inclusion(context, lookup[cid]))), None)
         if focused_candidate:
             order = [focused_candidate] + [cid for cid in order if cid != focused_candidate]
+        protected, closed_sources = [], set()
+        for code in requested:
+            candidates = [row for row in rows if code in row_patent_ids(row)]
+            if scope.clauses.get(code):
+                for clause in scope.clauses[code]:
+                    match = next((row for row in candidates if row["_unit"].get("clause") == clause), None)
+                    if match:
+                        protected.append(match["id"])
+                        reasons[match["id"]].add("question:locator")
+            elif len(requested) > 1 and candidates:
+                segment = scope.segments.get(code, context.question)
+                local_context = replace(context, question=segment)
+                ranked = bm25(rows, segment, counts, lengths, average, df)
+                local_ids = [cid for cid, _ in ranked if code in row_patent_ids(lookup[cid])]
+                local_ids += [cid for cid in order if cid not in local_ids and code in row_patent_ids(lookup[cid])]
+                closed = next((cid for cid in local_ids if _explicit_category_lookup(local_context, lookup[cid])
+                    or direct_alarm_branches(local_context, lookup[cid]) or direct_inclusion(local_context, lookup[cid])), None)
+                head = closed or next(iter(local_ids), None)
+                if head:
+                    protected.append(head)
+                    reasons[head].add("question:source_segment")
+                    if closed:
+                        closed_sources.add(code)
+        protected = list(dict.fromkeys(protected))
+        order = protected + [cid for cid in order if cid not in protected]
         parents = collections.defaultdict(list)
         for row in rows:
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
@@ -152,7 +195,7 @@ class RetrievalEngine:
             if len(content) > budget:
                 continue
             same_source = [item for item in out if item["doc_id"] == row["doc_id"]]
-            if repeated_passage(content, same_source):
+            if cid not in protected and repeated_passage(content, same_source):
                 seen.update(item["id"] for item in group)
                 repeated_count += 1
                 continue
@@ -175,17 +218,22 @@ class RetrievalEngine:
             unknown = [key for key in context.filters if row[key] in ("", "*")]
             evidence.update(content=content, location="；".join(dict.fromkeys(item["location"] for item in group)),
                 citation="E" + str(len(out)+1), source_metadata=row["_source"], unit_metadata=unit,
+                selection_required=any(item["id"] in protected for item in group),
                 match_reasons=sorted(reasons[cid]), applicability={"unknown_fields": unknown,
                     "status": row["_source"].get("applicability_status", "unknown")})
             out.append(evidence)
-            if len(out) == 1 and not unit["clause_incomplete"] and _explicit_category_lookup(context, row):
+            if not explicit_locators and len(out) == 1 and not unit["clause_incomplete"] and _explicit_category_lookup(context, row):
                 focused_lookup = True
                 break
-            if len(out) == 1 and not unit["clause_incomplete"] and direct_alarm_branches(context, {**row, "content": content}):
+            if not explicit_locators and len(out) == 1 and not unit["clause_incomplete"] and direct_alarm_branches(context, {**row, "content": content}):
                 focused_branches = True
                 break
-            if len(out) == 1 and not unit["clause_incomplete"] and direct_inclusion(context, {**row, "content": content}):
+            if not explicit_locators and len(out) == 1 and not unit["clause_incomplete"] and direct_inclusion(context, {**row, "content": content}):
                 focused_inclusion = True
+                break
+            if len(requested) > 1 and set(requested) <= closed_sources and all(any(
+                    code in row_patent_ids(lookup[item["id"]]) and not item["unit_metadata"]["clause_incomplete"]
+                    for item in out) for code in requested):
                 break
             if len(out) >= self.config["retrieval"].get("top_k", 3):
                 break
@@ -193,9 +241,21 @@ class RetrievalEngine:
             warn("applicability_unknown", "部分证据的工程适用性未确认；字段为空不代表适用于所有设备和工况。", "note")
         if any(e["unit_metadata"]["clause_incomplete"] for e in out):
             warn("incomplete_evidence", "部分原文未完整取回或来源边界待核对，已标记片段不完整，请核对全文。")
+        uncovered_documents = [code for code in requested if code in available and not any(
+            code in row_patent_ids(lookup[item["id"]]) for item in out)]
+        uncovered_locators = [{"document": code, "clause": clause} for code, clauses in scope.clauses.items()
+            for clause in clauses if {"document": code, "clause": clause} not in missing_locators and code in available and not any(
+                code in row_patent_ids(lookup[item["id"]]) and item["unit_metadata"].get("clause") == clause
+                and not item["unit_metadata"]["clause_incomplete"] for item in out)]
+        if uncovered_documents or uncovered_locators:
+            warn("required_evidence_uncovered", "当前证据预算或检索结果未覆盖全部指定资料/段落；返回已有原文，不生成完整结论。")
         return out, warnings, {"lexical_candidates": len(lexical_ids), "semantic_candidates": len(dense_ids),
                                "vector_ready": len(eligible), "context": context.public(), "notices": notices,
                                "repeated_passages_skipped": repeated_count, "focused_category_lookup": focused_lookup,
                                "focused_condition_lookup": focused_branches,
                                "focused_inclusion_lookup": focused_inclusion,
-                               "requested_document_ids": requested, "missing_document_ids": missing}
+                               "requested_document_ids": requested, "missing_document_ids": missing,
+                               "requested_source_locators": scope.clauses,
+                               "heading_fragments_skipped": headings_skipped,
+                               "missing_source_locators": missing_locators, "uncovered_source_locators": uncovered_locators,
+                               "uncovered_document_ids": uncovered_documents, "ambiguous_source_locators": scope.unscoped_clauses}

@@ -19,6 +19,13 @@ class SelectionTests(RagTestCase):
         self.assertIn(NEGATIVE, evidence[0]["content"])
         self.assertTrue(stats["focused_condition_lookup"])
 
+    def test_identifier_aliases_keep_category_lookup_consistent(self):
+        self.add_document("# 清单\n模拟信号类别有甲类、乙类和丙类，共三类。\n# 背景\n模拟信号类别需要结合原文。", version=CODE)
+        for alias in (CODE.lower(), "CN 123456789 B", "ＣＮ１２３４５６７８９Ｂ"):
+            evidence, _, stats = self.rag.retrieve(alias + "有哪些信号类别？", semantic=False)
+            self.assertEqual(len(evidence), 1)
+            self.assertTrue(stats["focused_category_lookup"])
+
     def test_simple_inclusion_list_is_not_repeated_as_several_sources(self):
         content = "所述测试信息包括来源甲采集的信息、来源乙采集的信息，以及来源丙采集的信息中的至少一项。"
         self.add_document("# 完整清单\n" + content + "\n# 重复背景\n例如，来源甲和来源乙提供测试信息。", version=CODE)
@@ -108,6 +115,7 @@ class SelectionTests(RagTestCase):
         for left, right in (("阈值为1.0V。", "阈值为10V。"), ("数值为-1。", "数值为1。"),
                             ("条件为x≤1。", "条件为x≥1。"), ("条件不满足。", "条件满足。"),
                             ("阈值为1mV。", "阈值为1MV。"), ("数值为1(2)。", "数值为12。"),
+                            ("模拟序列为1 0。", "模拟序列为10。"),
                             ("步骤104，模拟条款。", "步骤105，模拟条款。")):
             self.assertFalse(repeated_passage(right, [{"content": left}]))
         self.assertTrue(repeated_passage("模拟\n条款。", [{"content": "模拟条款。"}]))

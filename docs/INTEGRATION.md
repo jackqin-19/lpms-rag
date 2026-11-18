@@ -51,6 +51,15 @@
 
 后续兼容新增：`stats.focused_condition_lookup`和`focused_inclusion_lookup`表示单段报警分支/包含清单规则是否使用；`requested_document_ids`与`missing_document_ids`记录问题中明确的CN专利编号及当前检索范围缺失项。`requested_document_missing`为醒目notice。全部缺失时mode为“缺少证据”，不调用回答模型；部分指定文献缺失时返回已有原文，mode为“原文摘录”，不生成完整比较答案。未写编号的普通问答维持原流程；其他编号类型尚未支持此约束。
 
+第三轮为兼容新增返回字段，**不是可直接提交的请求参数**：
+
+- `stats.requested_source_locators`为公开号→段号列表；`missing_source_locators`与`uncovered_source_locators`为`{document, clause}`数组，分别表示发布库缺段、已有段但预算/检索未完整覆盖。`uncovered_document_ids`表示指定资料未取回。
+- `stats.ambiguous_source_locators`记录只给段号未给公开号的请求；此时说明来源不明，不跨文献猜测。`heading_fragments_skipped`为普通查询抑制的短标题数量。
+- `evidence.selection_required`为请求范围内应一起保留的依据标记；不是专家认定或证据可信度。预算不能容纳全部必需证据时，不再减少其中一份后生成完整结论，而回退原文。
+- `requested_locator_missing`、`ambiguous_source_locator`、`required_evidence_uncovered`、`required_context_fallback`均为醒目notice。部分缺段/覆盖不足为原文摘录；全部无法取回为缺少证据。现有输入字段和模型接口不变。
+
+例：`CN107544337B说明书[0047]`定位到当前已发布的该段及其第5、6页；`CN107544337B第22至24段`按段号范围处理。多资料请尽量在每个编号后写清段号；简单并列资料共用末尾段号也支持。范围逆序或超过32段返回400，提示缩小范围。段落列表来自已登记知识单元，不保证未纳入的原PDF部分已被索引。
+
 编号说明书的unit_metadata可含pdf_pages、source_spans和source_incomplete。source_spans的start/end为当前content中的Python字符偏移（end不包含），content_sha256对应这个范围的UTF-8文本；父段补回时同步调整偏移。clause_incomplete同时反映未补齐父段和来源边界不完整。完整页号保存在pdf_pages，pdf_page保留首个页号兼容旧客户端。
 
 ## 资料生命周期

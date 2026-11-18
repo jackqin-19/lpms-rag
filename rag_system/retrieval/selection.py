@@ -1,11 +1,6 @@
 """Conservative evidence selection rules; no generated text becomes evidence."""
 import re
-
-PATENT = re.compile(r"(?<![A-Za-z0-9])CN\d{7,12}[A-Z]\d?(?![A-Za-z0-9])", re.I)
-
-
-def patent_ids(text):
-    return list(dict.fromkeys(match.group().upper() for match in PATENT.finditer(text)))
+from rag_system.retrieval.scope import patent_ids
 
 
 def row_patent_ids(row):
@@ -23,13 +18,20 @@ def text_key(text):
     # Normalize layout whitespace only. Preserve decimal points, operators,
     # unit case, parentheses and step numbers, which can change the meaning.
     # The old alphanumeric-only key incorrectly made 1.0 and 10 identical.
-    return re.sub(r"\s+", "", text)
+    text = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def repeated_passage(content, selected):
     key = text_key(content)
     return any(key == text_key(item["content"]) or
                (len(key) >= 40 and key in text_key(item["content"])) for item in selected)
+
+
+def heading_fragment(content):
+    text = content.strip()
+    return (len(text) <= 32 and bool(re.fullmatch(r"[\u4e00-\u9fffA-Za-z ]+(?:提取|流程|步骤|方法|示意)[:：]", text))
+            and not re.search(r"若|如果|只有|仅|不得|必须|条件|工况|满足|除非", text))
 
 
 def direct_alarm_branches(context, row):

@@ -26,6 +26,10 @@ class QAService:
             if not evidence:
                 if stats.get("missing_document_ids"):
                     answer = "当前可检索范围未找到指定资料：" + "、".join(stats["missing_document_ids"]) + "。请提供对应版本原件；不能用其他文献替代回答。"
+                elif stats.get("missing_source_locators"):
+                    answer = "当前已发布知识中未找到指定段落：" + "、".join(item["document"]+item["clause"] for item in stats["missing_source_locators"]) + "。请核对原件和入库覆盖；不能用其他段落代替回答。"
+                elif stats.get("ambiguous_source_locators"):
+                    answer = "请同时指定资料公开号和说明书段号；不同文献可能有相同段号，当前不能确定你指的是哪份资料。"
                 else:
                     answer = "当前已发布资料中没有找到可用证据。请补充资料或核对监测背景，不能据此判断故障或给出工程阈值。"
             else:
@@ -33,7 +37,9 @@ class QAService:
                 mode = "原文摘录"
                 # A partial set of explicitly requested documents cannot support
                 # a complete comparison. Keep available originals and the gap.
-                if request.generate and not stats.get("missing_document_ids"):
+                gaps = any(stats.get(key) for key in ("missing_document_ids", "missing_source_locators",
+                    "uncovered_document_ids", "uncovered_source_locators"))
+                if request.generate and not gaps:
                     conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
                     candidates = list(evidence)
                     while candidates:
@@ -42,7 +48,7 @@ class QAService:
                                 request.signal_facts.model_dump(exclude_defaults=True), candidates)
                             dropped = len(evidence) - len(candidates)
                             if dropped:
-                                warn("context_reduced", f"上下文预算受限，本次使用前{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")
+                                warn("context_reduced", f"上下文预算受限，本次使用{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")
                             evidence = candidates
                             mode = "本地模型生成"
                             stats["generation_evidence_count"] = len(evidence)
@@ -52,7 +58,12 @@ class QAService:
                         except ContextBudgetExceeded:
                             # This exception is raised before HTTP. No oversized
                             # prompt is sent and no source text is cut mid-unit.
-                            candidates = candidates[:-1]
+                            removable = next((index for index in range(len(candidates)-1, -1, -1)
+                                              if not candidates[index].get("selection_required")), None)
+                            if removable is None:
+                                warn("required_context_fallback", "全部指定资料/段落无法一起放入当前模型预算，保留原文；不删掉必要依据后生成完整结论。")
+                                break
+                            candidates = candidates[:removable] + candidates[removable+1:]
                             if not candidates:
                                 warn("context_fallback", "即使一份证据也超过当前输入预算，返回原文摘录；请缩短问题或信号结果。")
                         except Exception as error:
