@@ -44,7 +44,8 @@ export default function Workspace() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState(null);
   const [asking, setAsking] = useState(false);
-  const [generate, setGenerate] = useState(true);
+  const [useKnowledge, setUseKnowledge] = useState(true);
+  const [retrievalOnly, setRetrievalOnly] = useState(false);
   const [askDomain, setAskDomain] = useState("");
   const [recent, setRecent] = useState([]);
   const [context, setContext] = useState({});
@@ -212,10 +213,14 @@ export default function Workspace() {
       message.error(e.message);
     }
   };
-  const ask = async (q = question, topic = askDomain) => {
-    if (!q.trim()) return;
+  const ask = async (q = question, topic = askDomain, options = {}) => {
+    if (!q.trim() || asking) return;
+    const searchEnabled = options.useKnowledge ?? useKnowledge;
+    const onlyRetrieve = options.retrievalOnly === true;
     const sequence = ++askSequence.current;
     setAsking(true);
+    setRetrievalOnly(onlyRetrieve);
+    setUseKnowledge(onlyRetrieve || searchEnabled);
     setQuestion(q);
     setAskDomain(topic);
     setAnswer(null);
@@ -226,7 +231,8 @@ export default function Workspace() {
       if (facts.trim()) signal = JSON.parse(facts);
       const data = await api("ask", {
         question: q,
-        generate,
+        generate: !onlyRetrieve,
+        use_knowledge: onlyRetrieve || searchEnabled,
         knowledge_filters: { domain: topic },
         known_conditions: {
           equipment: context.equipment || "",
@@ -242,7 +248,15 @@ export default function Workspace() {
       if (sequence !== askSequence.current) return;
       setAnswer(data);
       setRecent((items) =>
-        [{ question: q, result: data, domain: topic }, ...items].slice(0, 8),
+        [
+          {
+            question: q,
+            result: data,
+            domain: topic,
+            useKnowledge: onlyRetrieve || searchEnabled,
+          },
+          ...items,
+        ].slice(0, 8),
       );
     } catch (e) {
       message.error(
@@ -288,7 +302,7 @@ export default function Workspace() {
   );
   const pageTitles = {
     overview: ["工作区概览", "从专业资料到有出处的回答"],
-    ask: ["专业问答", "理解问题，按需查阅专业资料"],
+    ask: ["专业问答", "正常交流，或开启知识库查阅专业依据"],
     library: ["文献资源", "让每份专业资料都可管理、可追溯"],
     tasks: ["处理任务", "资料整理与索引更新的处理记录"],
     settings: ["系统连接", "模型与数据服务，各司其职"],
@@ -504,8 +518,9 @@ export default function Workspace() {
                 setContext={setContext}
                 facts={facts}
                 setFacts={setFacts}
-                generate={generate}
-                setGenerate={setGenerate}
+                useKnowledge={useKnowledge}
+                setUseKnowledge={setUseKnowledge}
+                retrievalOnly={retrievalOnly}
                 asking={asking}
                 ask={ask}
                 answer={answer}

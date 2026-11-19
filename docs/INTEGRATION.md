@@ -8,13 +8,21 @@
 
 `POST /api/retrieve`只检索，即使传入`generate:true`也不调用回答模型。
 
-`POST /api/ask`使用同一输入；`generate:false`仅返回原文，`true`尝试本地模型生成，失败时回退原文。
+`POST /api/ask`使用同一输入；`generate:false`仅返回原文，`true`时由`use_knowledge`开关控制是否检索。
 
-2026-11-19：默认助手使用模型原生工具调用，只有只读`search_knowledge`。不先分类或拆任务，普通回答不要求文献引用，不增加算术工具；`generate:false`和`/api/retrieve`始终直接检索。
+2026-11-19：用户明确选择“查知识库”，不使用模型工具调用、前置分类或任务拆分，不增加算术工具。
 
-`response_kind:assistant`为正常模型对话，`stats.retrieval_skipped`表示本次是否实际执行检索，并不表示预测的任务类别。未检索时无证据或工程核查提示；查询工具后提供真实证据、位置和资料缺口，再由同一个模型组织完整回答。普通内容无需引用，工具原文支持的专业结论应引用实际[E]编号；引用编号校验不保证逐条结论受原文支持。
+| 请求 | 实际行为 |
+|---|---|
+| `generate:true, use_knowledge:false` | 只请求本地模型，不查询知识库、不调用embedding |
+| `generate:true, use_knowledge:true` | 先检索原问题，再请求模型结合证据生成回答 |
+| `generate:false`或`/api/retrieve` | 只检索原文；即使`use_knowledge:false`也检索，不调用回答模型 |
 
-工具可带可选query说明意图，但服务始终保留当前用户原问题独立检索，不使用模型改写替代原查询。只接受该知识查询函数，不执行任意工具/命令；一轮合并相同知识库请求，查询后返回模型完成回答。输入和数据库结构无变化，不重建索引。自研模型的自动检索需支持OpenAI兼容的tool_calls；不支持时可设置llm.supports_tools:false保留普通对话，并用已有仅检索模式查资料，不静默增加分类器。
+`use_knowledge`为新增布尔字段，默认`true`。旧调用方省略时现在会明确先检索，不再由模型决定；要普通对话必须传`false`。界面默认开启，切换仅影响后续提问，历史回答上的检索状态依据实际执行结果显示。
+
+`response_kind:assistant`为模型回答，`knowledge`为仅检索。`stats.retrieval_skipped`表示本次是否实际执行检索，并不表示预测的任务类别。未检索时无证据或工程核查提示；检索后提供真实证据、位置和资料缺口，再由模型回答。普通内容无需引用，原文支持的专业结论应引用实际[E]编号；引用编号校验不保证逐条结论受原文支持。
+
+服务始终保留当前用户原问题独立检索，不使用模型改写替代原查询。两种生成模式均只发送普通system/user文本消息，不发送工具定义，不执行模型返回的工具请求；自研模型不必支持tool_calls。旧`llm.supports_tools`配置不再参与决策。只需兼容文本chat/completions；embedding与索引独立，不需重新编码。此次无数据库结构或存储格式迁移。
 
 ```json
 {
@@ -32,7 +40,8 @@
     "features": [{"name": "峰值", "value": 1.2, "unit": "V", "source": "模拟计算器"}],
     "predictions": [{"label": "撞击", "confidence": 0.6, "source": "模拟分类器"}]
   },
-  "generate": false
+  "generate": true,
+  "use_knowledge": true
 }
 ```
 
@@ -58,14 +67,14 @@
 
 `notices`为兼容性新增数组，每项含`code`、`message`、`display`；display为warning（醒目）、note（简洁提示）或detail（可折叠说明）。例如applicability_unknown为note、reference_ids_checked/context_reduced为detail、incomplete_evidence/generation_fallback为warning。旧warnings数组保持全部文字，原有客户端不必立即修改。stats新增repeated_passages_skipped和focused_category_lookup，分别说明同版重复剔除及狭义类别查找规则是否启用，不表示专业正确率。
 
-后续兼容新增：`stats.focused_condition_lookup`和`focused_inclusion_lookup`表示单段报警分支/包含清单规则是否使用；`requested_document_ids`与`missing_document_ids`记录问题中明确的CN专利编号及当前检索范围缺失项。`requested_document_missing`为醒目notice。全部缺失时mode为“缺少证据”，不调用回答模型；部分指定文献缺失时返回已有原文，mode为“原文摘录”，不生成完整比较答案。未写编号的普通问答维持原流程；其他编号类型尚未支持此约束。
+后续兼容新增：`stats.focused_condition_lookup`和`focused_inclusion_lookup`表示单段报警分支/包含清单规则是否使用；`requested_document_ids`与`missing_document_ids`记录问题中明确的CN专利编号及当前检索范围缺失项。`requested_document_missing`为醒目notice。仅检索时全部缺失为“缺少证据”，部分缺失返回已有原文；生成时把缺口一同传给模型，以资料为依据回答，不能假装完成完整比较。全部无证据时保留明确缺口，不自动切回无依据的专业回答；普通交流可由用户关闭知识库。其他编号类型尚未支持此约束。
 
 第三轮为兼容新增返回字段，**不是可直接提交的请求参数**：
 
 - `stats.requested_source_locators`为公开号→段号列表；`missing_source_locators`与`uncovered_source_locators`为`{document, clause}`数组，分别表示发布库缺段、已有段但预算/检索未完整覆盖。`uncovered_document_ids`表示指定资料未取回。
 - `stats.ambiguous_source_locators`记录只给段号未给公开号的请求；此时说明来源不明，不跨文献猜测。`heading_fragments_skipped`为普通查询抑制的短标题数量。
 - `evidence.selection_required`为请求范围内应一起保留的依据标记；不是专家认定或证据可信度。预算不能容纳全部必需证据时，不再减少其中一份后生成完整结论，而回退原文。
-- `requested_locator_missing`、`ambiguous_source_locator`、`required_evidence_uncovered`、`required_context_fallback`均为醒目notice。部分缺段/覆盖不足为原文摘录；全部无法取回为缺少证据。现有输入字段和模型接口不变。
+- `requested_locator_missing`、`ambiguous_source_locator`、`required_evidence_uncovered`、`required_context_fallback`均为醒目notice。仅检索时部分缺段/覆盖不足为原文摘录，全部无法取回为缺少证据；生成时收到明确缺口。必要证据无法一起放入模型预算时仍返回原文。上述返回字段不变，新增输入开关见前文。
 
 例：`CN107544337B说明书[0047]`定位到当前已发布的该段及其第5、6页；`CN107544337B第22至24段`按段号范围处理。多资料请尽量在每个编号后写清段号；简单并列资料共用末尾段号也支持。范围逆序或超过32段返回400，提示缩小范围。段落列表来自已登记知识单元，不保证未纳入的原PDF部分已被索引。
 

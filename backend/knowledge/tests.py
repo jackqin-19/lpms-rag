@@ -92,14 +92,31 @@ class WorkspaceApiTests(TransactionTestCase):
         self.assertEqual(self.post('ask',{'question':'模拟问题','knowledge_filters':{'domain':'invented'}}).status_code,400)
         self.assertEqual(self.client.get('/api/document/not-a-source').status_code,404)
     def test_normal_assistant_answer_does_not_search_or_require_citations(self):
-        with patch.object(self.rag.client,'begin_assistant',return_value=({'role':'assistant','content':'模型直接回答'},{})), \
+        with patch.object(self.rag.client,'generate_chat',return_value=('模型直接回答',{})), \
              patch.object(self.rag.retriever,'retrieve',side_effect=AssertionError('不应检索')):
-            response=self.post('ask',{'question':'普通输入'})
+            response=self.post('ask',{'question':'普通输入','use_knowledge':False})
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.data['answer'],'模型直接回答')
         self.assertEqual(response.data['evidence'],[])
         self.assertTrue(response.data['stats']['retrieval_skipped'])
         self.assertEqual(response.data['notices'],[])
+    def test_knowledge_switch_forces_retrieval_before_one_generation(self):
+        self.add_doc()
+        with patch.object(self.rag.client,'generate_chat',side_effect=AssertionError('开启必须先检索')), \
+             patch.object(self.rag.client,'generate_with_knowledge',wraps=self.rag.client.generate_with_knowledge) as generate:
+            response=self.post('ask',{'question':'模拟测试原文','use_knowledge':True})
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(response.data['stats']['retrieval_skipped'])
+        self.assertTrue(response.data['evidence'])
+        generate.assert_called_once()
+    def test_retrieve_endpoint_ignores_generation_and_disabled_switch(self):
+        self.add_doc()
+        with patch.object(self.rag.client,'generate_chat',side_effect=AssertionError('仅检索不生成')), \
+             patch.object(self.rag.client,'generate_with_knowledge',side_effect=AssertionError('仅检索不生成')):
+            response=self.post('retrieve',{'question':'模拟测试原文','generate':True,'use_knowledge':False})
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(response.data['stats']['retrieval_skipped'])
+        self.assertEqual(response.data['response_kind'],'knowledge')
     def test_vector_storage_and_model_version_survive_postgres_roundtrip(self):
         row=self.add_doc();self.assertEqual(self.rag.reindex()['indexed'],1)
         unit=Unit.objects.get(revision_id=row['id']);self.assertEqual(unit.vector,[1.0,0.5,0.25])

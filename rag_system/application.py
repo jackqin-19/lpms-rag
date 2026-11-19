@@ -54,7 +54,7 @@ class Rag:
         with self.model_lock:
             return self.retriever.retrieve(build_context(request), semantic)
 
-    def ask(self, question, conditions=None, signal_facts=None, generate=True, business_context=None, knowledge_filters=None):
+    def ask(self, question, conditions=None, signal_facts=None, generate=True, business_context=None, knowledge_filters=None, use_knowledge=True):
         request = AskRequest(question=question, known_conditions=conditions or {},
-            signal_facts=signal_facts or {}, business_context=business_context or {}, knowledge_filters=knowledge_filters or {}, generate=generate)
+            signal_facts=signal_facts or {}, business_context=business_context or {}, knowledge_filters=knowledge_filters or {}, generate=generate, use_knowledge=use_knowledge)
         return self.qa.ask(request)

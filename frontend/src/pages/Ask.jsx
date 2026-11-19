@@ -23,8 +23,9 @@ export default function Ask({
   setContext,
   facts,
   setFacts,
-  generate,
-  setGenerate,
+  useKnowledge,
+  setUseKnowledge,
+  retrievalOnly,
   asking,
   ask,
   answer,
@@ -34,7 +35,9 @@ export default function Ask({
   recent,
   setAnswer,
 }) {
-  const isGeneral = answer?.stats.retrieval_skipped === true;
+  const isGeneral = answer
+    ? answer.stats.retrieval_skipped === true
+    : !useKnowledge;
   return (
     <div className="ask-layout">
       <section className="ask-main">
@@ -46,6 +49,7 @@ export default function Ask({
             </span>
             <Select
               aria-label="问答资料方向"
+              disabled={!useKnowledge || asking}
               value={askDomain}
               onChange={setAskDomain}
               options={[
@@ -57,7 +61,11 @@ export default function Ask({
           <TextArea
             aria-label="问题"
             className="question-input"
-            placeholder="可以直接计算、翻译或提问；需要专业依据时，也可以指定文献和说明书段号。"
+            placeholder={
+              useKnowledge
+                ? "输入专业问题，也可以指定文献编号和说明书段号；先查资料，再组织回答。"
+                : "直接交流、计算、翻译或整理文字，本次不查询知识库。"
+            }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             autoSize={{ minRows: 3, maxRows: 7 }}
@@ -71,8 +79,16 @@ export default function Ask({
           />
           <div className="composer-footer">
             <label>
-              <Switch size="small" checked={generate} onChange={setGenerate} />
-              {generate ? "模型回答 · 按需查资料" : "仅检索原文"}
+              <Switch
+                aria-label="查知识库"
+                checked={useKnowledge}
+                disabled={asking}
+                onChange={setUseKnowledge}
+              />
+              查知识库
+              <span className="knowledge-switch-state">
+                {useKnowledge ? "已开启" : "已关闭"}
+              </span>
             </label>
             <span className="keyboard-hint">Ctrl + Enter</span>
             <Button
@@ -81,13 +97,35 @@ export default function Ask({
               loading={asking}
               icon={!asking && <Icon name="arrow" size={17} />}
             >
-              {generate ? "回答" : "检索原文"}
+              回答
             </Button>
           </div>
+          <p className="knowledge-mode-hint" aria-live="polite">
+            {useKnowledge
+              ? "先检索已发布资料，再生成回答并展示出处。"
+              : "由本地模型直接回答，不查询知识库。"}
+          </p>
           <Collapse
             ghost
             className="context-collapse"
             items={[
+              {
+                key: "retrieval",
+                label: "只想看原文？",
+                children: (
+                  <div className="retrieval-only-option">
+                    <span>只检索资料，不调用回答模型。</span>
+                    <Button
+                      disabled={asking || !question.trim()}
+                      onClick={() =>
+                        ask(question, askDomain, { retrievalOnly: true })
+                      }
+                    >
+                      仅检索原文
+                    </Button>
+                  </div>
+                ),
+              },
               {
                 key: "context",
                 label: "补充监测背景（可选）",
@@ -136,17 +174,26 @@ export default function Ask({
             <div className="ask-start-mark">
               <Icon name="book" size={32} />
             </div>
-            <h2>直接提问，需要时查阅原文</h2>
-            <p>
-              计算、整理文字，或查询专业资料。涉及工程判断时，核对依据与适用条件。
-            </p>
+            <h2>是否查资料，由你决定</h2>
+            <p>日常交流可以关闭知识库；查询专业依据时，开启后先检索再回答。</p>
             <div className="example-grid">
               {[
-                ["直接计算", "17乘以23等于多少？"],
-                ["文献事实", "CN107544337B提到了哪些触发信号类别？"],
-                ["精确定位", "请摘录CN107544337B说明书[0047]。"],
-              ].map(([label, q]) => (
-                <button key={label} onClick={() => ask(q, "")}>
+                ["直接计算 · 不查资料", "17乘以23等于多少？", false],
+                [
+                  "文献事实 · 查知识库",
+                  "CN107544337B提到了哪些触发信号类别？",
+                  true,
+                ],
+                [
+                  "精确定位 · 查知识库",
+                  "请摘录CN107544337B说明书[0047]。",
+                  true,
+                ],
+              ].map(([label, q, searchEnabled]) => (
+                <button
+                  key={label}
+                  onClick={() => ask(q, "", { useKnowledge: searchEnabled })}
+                >
                   <span>{label}</span>
                   <p>{q}</p>
                   <Icon name="arrow" size={16} />
@@ -160,9 +207,11 @@ export default function Ask({
             <Spin />
             <h3>正在处理问题</h3>
             <p>
-              {generate
-                ? "理解任务，按需检索资料并组织回答…"
-                : "正在检索已发布资料与完整段落…"}
+              {retrievalOnly
+                ? "正在检索已发布资料与完整段落…"
+                : useKnowledge
+                  ? "正在检索资料并组织带出处的回答…"
+                  : "本地模型正在组织回答，本次不查询知识库…"}
             </p>
           </div>
         )}
@@ -176,6 +225,13 @@ export default function Ask({
                   <span />
                 </span>
                 知据回答
+                <span className="answer-retrieval-badge">
+                  {isGeneral
+                    ? "未查知识库"
+                    : answer.response_kind === "knowledge"
+                      ? "仅检索原文"
+                      : "已查知识库"}
+                </span>
               </span>
               <span className="answer-mode">
                 {answer.mode}
@@ -265,6 +321,9 @@ export default function Ask({
                   setQuestion(r.question);
                   setAnswer(r.result);
                   setAskDomain(r.domain);
+                  setUseKnowledge(
+                    r.useKnowledge ?? !r.result.stats.retrieval_skipped,
+                  );
                 }}
               >
                 <Icon name="clock" size={15} />
@@ -293,14 +352,16 @@ export default function Ask({
             <Icon name="file" size={34} />
             <h3>
               {isGeneral
-                ? "本次未调用知识库"
+                ? answer
+                  ? "本次未调用知识库"
+                  : "知识库已关闭"
                 : answer
                   ? "本次没有可用原文"
                   : "每条引用，都有出处"}
             </h3>
             <p>
               {isGeneral
-                ? "当前任务由本地模型直接处理；需要专业资料时，会在这里展示原文与出处。"
+                ? "关闭时由本地模型直接回答。需要原文依据时，开启“查知识库”后提问。"
                 : answer
                   ? "请补充对应资料或核对指定版本、段号及设备方向。"
                   : "回答生成后，在这里核对资料版本、原文片段与页码。"}

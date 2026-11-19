@@ -1190,6 +1190,37 @@ button svg {
   font-size: 9px;
   color: #bac3b2;
 }
+.knowledge-switch-state,
+.answer-retrieval-badge {
+  font-size: 11px;
+  color: #447365;
+  background: #edf4ef;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-weight: 400;
+}
+.composer-footer label {
+  color: #405d50;
+  font-size: 13px;
+}
+.knowledge-mode-hint {
+  margin: 0 0 14px;
+  color: #738271;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.retrieval-only-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #738271;
+  font-size: 12px;
+}
+.answer-brand {
+  flex-wrap: wrap;
+}
 .context-collapse.ant-collapse > .ant-collapse-item > .ant-collapse-header {
   padding: 12px 0 2px !important;
   font-size: 10px;

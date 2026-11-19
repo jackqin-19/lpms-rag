@@ -58,6 +58,7 @@ class AskRequest(Contract):
     business_context: BusinessContext = Field(default_factory=BusinessContext)
     signal_facts: SignalFacts = Field(default_factory=SignalFacts)
     generate: bool = True
+    use_knowledge: bool = True
     knowledge_filters: 'KnowledgeFilters' = Field(default_factory=lambda: KnowledgeFilters())
 
 

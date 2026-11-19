@@ -16,22 +16,17 @@ class QAService:
         context = build_context(request)
         conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
         facts = request.signal_facts.model_dump(exclude_defaults=True)
-        first_message, first_usage = None, {}
-        if request.generate:
+        if request.generate and not request.use_knowledge:
             with self.model_lock:
-                first_message, first_usage = self.client.begin_assistant(request.question, conditions, facts)
-            if not first_message.get("tool_calls"):
-                answer = re.sub(r"<think>.*?</think>", "", first_message.get("content") or "", flags=re.S).strip()
-                if not answer:raise RuntimeError("模型返回空回答")
-                if set(re.findall(r"\[(E\d+)\]",answer))-set(re.findall(r"\[(E\d+)\]",request.question)):
-                    raise RuntimeError("未查询知识库的回答包含虚构引用，未采用")
-                self.repository.audit_answer(request.question, [], "本地模型回答", [], context.used)
-                return {"answer":answer,"mode":"本地模型回答","response_kind":"assistant","evidence":[],"warnings":[],"notices":[],
-                    "signal_facts":facts,"retrieval_context":context.public(),
-                    "validation":{"reference_ids":"not_applicable","claim_support":"not_automatically_verified"},
-                    "stats":{"retrieval_skipped":True,"lexical_candidates":0,"semantic_candidates":0,"retrieved_evidence_count":0,
-                        "generation_evidence_count":0,"elapsed_seconds":round(time.perf_counter()-start,2),"usage":first_usage},
-                    "model":self.config["llm"]["model"]}
+                answer, usage = self.client.generate_chat(request.question, conditions, facts)
+            if not answer:raise RuntimeError("模型返回空回答")
+            self.repository.audit_answer(request.question, [], "本地模型回答", [], context.used)
+            return {"answer":answer,"mode":"本地模型回答","response_kind":"assistant","evidence":[],"warnings":[],"notices":[],
+                "signal_facts":facts,"retrieval_context":context.public(),
+                "validation":{"reference_ids":"not_applicable","claim_support":"not_automatically_verified"},
+                "stats":{"retrieval_skipped":True,"lexical_candidates":0,"semantic_candidates":0,"retrieved_evidence_count":0,
+                    "generation_evidence_count":0,"elapsed_seconds":round(time.perf_counter()-start,2),"usage":usage},
+                "model":self.config["llm"]["model"]}
         with self.model_lock:
             evidence, warnings, stats = self.retriever.retrieve(context)
             notices = stats.pop("notices", [])
@@ -61,7 +56,7 @@ class QAService:
                     candidates = list(evidence)
                     while candidates:
                         try:
-                            answer, usage = self.client.finish_assistant(request.question, conditions, facts, candidates, first_message, stats)
+                            answer, usage = self.client.generate_with_knowledge(request.question, conditions, facts, candidates, stats)
                             dropped = len(evidence) - len(candidates)
                             if dropped:
                                 warn("context_reduced", f"上下文预算受限，本次使用{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")
@@ -89,11 +84,12 @@ class QAService:
         if request.generate and not evidence:
             try:
                 with self.model_lock:
-                    answer, usage = self.client.finish_assistant(request.question, conditions, facts, [], first_message, stats)
-                    if answer != REFUSAL:mode = "本地模型生成"
+                    generated, usage = self.client.generate_with_knowledge(request.question, conditions, facts, [], stats)
+                    if generated != REFUSAL:
+                        answer = generated
             except Exception:
-                pass  # Preserve the explicit source gap if the model is unavailable.
-        stats["initial_usage"] = first_usage
+                warnings.append("模型未能组织回答，保留检索结果与资料缺口说明。")
+                notices.append({"code":"generation_fallback","message":warnings[-1],"display":"warning"})
         self.repository.audit_answer(request.question, evidence, mode, warnings, context.used)
         return {"answer": answer, "mode": mode, "response_kind": "assistant" if request.generate else "knowledge", "evidence": evidence, "warnings": warnings, "notices": notices,
             "signal_facts": request.signal_facts.model_dump(exclude_defaults=True),
