@@ -131,3 +131,8 @@ PostgreSQL固定集检索23通过、3生成依赖项待运行、失败0；57编�
 ## 自研模型接入的预留问题
 
 [reserved_model_acceptance_v1.json](evaluation/reserved_model_acceptance_v1.json)为2026-11-19新冻结16项，当前仅验证结构与来源绑定，未运行检索或生成，不计通过。首次执行应使用新结果名；执行后用于调优即转为开发集。新题的训练污染、专业预期和适用性尚未审定，不能直接标为独立验收集。范围与文件指纹见[本轮记录](NEXT_LITERATURE_20261119.md)。默认题集保持不变。
+
+
+2026-11-19新增[literature_additions_v1.json](evaluation/literature_additions_v1.json)：此前实际提问的8个中文问题及4个英文筛选问题，绑定4份原件SHA与必要parent_id。冻结后用于开发，保持原问和标记不变；自动标记不涵盖全部同义词，人工应登记误报，不能改预期来追求通过数。仍保留16题预留集，不自动运行。代码修正和同库生成对照见[本轮记录](RELIABILITY_FIX_20261119.md)。
+
+后续条目细化后使用[literature_additions_v2.json](evaluation/literature_additions_v2.json)，原12题保持问句/标记，迁移M2必要父段并追加变量/形式对照1题；v1保留旧处理版本历史。另有[repair_paths_v1.json](evaluation/repair_paths_v1.json)覆盖实际修复路径及追问依赖，不另算独立业务题。资料快照或模型参数不同不能用--baseline直接比较；详细版本与运行见RELIABILITY_FIX_20261119.md。

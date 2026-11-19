@@ -214,7 +214,8 @@ export default function Workspace() {
       (showHistory || ["draft", "published"].includes(d.status)) &&
       (!domain || d.metadata.domain === domain) &&
       (!libraryState || d.status === libraryState) &&
-      (!language || d.metadata.language === language) &&
+      (!language || d.metadata.language === language ||
+        (["zh", "en"].includes(language) && d.metadata.language === "bilingual")) &&
       (!search ||
         (d.title + " " + d.version + " " + d.filename)
           .toLowerCase()

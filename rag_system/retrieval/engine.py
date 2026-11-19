@@ -74,20 +74,24 @@ class RetrievalEngine:
             row["_unit"] = json.loads(row["metadata"])
             row["_source"] = json.loads(row["source_metadata"])
         rows = [row for row in rows if row["_source"].get("source_kind") != "example"]
-        rows = [row for row in rows if all(row['_source'].get(key, 'unassigned' if key=='domain' else 'unknown') == value
-                                          for key,value in context.knowledge_filters.items())]
+        rows = [row for row in rows if all(
+            row['_source'].get(key, 'unassigned' if key=='domain' else 'unknown') in
+            ((value,'bilingual') if key=='language' and value in ('zh','en') else (value,))
+            for key,value in context.knowledge_filters.items())]
         warnings = list(context.warnings)
         notices = [{"code": "monitoring_context", "message": message, "display": "warning"} for message in warnings]
 
         def warn(code, message, display="warning"):
             warnings.append(message)
             notices.append({"code": code, "message": message, "display": display})
-        titles = {}
+        titles, registered = {}, {}
         for row in rows:
             identifiers = row_document_ids(row)
             if len(identifiers) == 1:
                 titles.setdefault(row['title'], set()).update(identifiers)
-        scope = parse_scope(context.question, {title: next(iter(ids)) for title, ids in titles.items() if len(ids) == 1})
+                code = next(iter(identifiers))
+                registered[code] = code
+        scope = parse_scope(context.question, {title: next(iter(ids)) for title, ids in titles.items() if len(ids) == 1}, registered)
         requested = scope.documents
         explicit_locators = any(scope.clauses.values())
         available = set().union(*(row_document_ids(row) for row in rows)) if rows else set()
@@ -120,7 +124,11 @@ class RetrievalEngine:
         ranking_question = scope.ranking_question
         if cross_scoped:
             ranking_question = DOI.sub(' ', PATENT.sub(' ', ranking_question)).strip() or ranking_question
-        queries = [("question", scope.ranking_question, 1.0)]
+        # The original question keeps its own semantic recall route. A stripped
+        # source label is useful for ranking content, but must not replace it.
+        queries = [("question", context.question, 1.0)]
+        if requested and scope.ranking_question != context.question:
+            queries.append(("source_content", scope.ranking_question, 1.0))
         if context.context_query:
             queries.append(("context", context.context_query, 0.5))
         if context.prediction_query:
@@ -139,7 +147,7 @@ class RetrievalEngine:
                 reasons[cid].add(key)
 
         for kind, query, weight in queries:
-            ranking = bm25(rows, ranking_question if kind == "question" else query, counts, lengths, average, df)
+            ranking = bm25(rows, ranking_question if kind in ("question", "source_content") else query, counts, lengths, average, df)
             lexical_ids.update(cid for cid, _ in ranking)
             merge(ranking, kind + ":keyword", weight)
         question_similarities = {}
@@ -149,7 +157,7 @@ class RetrievalEngine:
                 if len(vectors) != len(queries):
                     raise ValueError("问题向量数量不匹配")
                 threshold = self.config["embedding"].get("min_similarity", 0.5)
-                if cross_scoped and language == "en":
+                if cross_scoped:
                     threshold = min(threshold, self.config['retrieval'].get('scoped_cross_language_min_similarity',0.35))
                 for (kind, _, weight), vector in zip(queries, vectors):
                     ranking = [(row["id"], cosine(vector, json.loads(row["vector"]))) for row in eligible]
@@ -167,6 +175,12 @@ class RetrievalEngine:
         if question_ids:
             keyword_ranking = rankings.get("question:keyword", [])
             first = keyword_ranking[0][0] if keyword_ranking else max(question_ids, key=lambda cid: (scores[cid], cid))
+            if cross_scoped:
+                # In a named foreign-language document, an identifier token
+                # (e.g. GSI-23) is a weak content match. Anchor the actual topic.
+                content_ranking = rankings.get('source_content:semantic', []) or rankings.get('question:semantic', [])
+                if content_ranking:
+                    first = content_ranking[0][0]
             semantic_ranking = rankings.get("question:semantic", []) if not requested and not context.context_query and not context.prediction_query else []
             if semantic_ranking and next(row['doc_id'] for row in rows if row['id'] == first) != next(
                     row['doc_id'] for row in rows if row['id'] == semantic_ranking[0][0]):
@@ -223,8 +237,11 @@ class RetrievalEngine:
         out, seen = [], set()
         repeated_count, focused_lookup, focused_branches, focused_inclusion = 0, False, False, False
         budget = self.config["retrieval"].get("max_evidence_chars", 1000)
-        if order and lookup[order[0]]["_source"].get("language") == "en":
+        evidence_limit = self.config["retrieval"].get("top_k", 3)
+        if order and lookup[order[0]]["_source"].get("language") in ("en","bilingual"):
             budget = self.config["retrieval"].get("max_english_evidence_chars", budget)
+            if requested:
+                evidence_limit = max(evidence_limit,self.config['retrieval'].get('named_english_top_k',4))
         for cid in order:
             if cid in seen:
                 continue
@@ -232,6 +249,9 @@ class RetrievalEngine:
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
             siblings = sorted(parents.get((row["doc_id"], parent), [row]), key=lambda item: item["sequence"])
             group = siblings if sum(len(item["content"])+1 for item in siblings) <= budget else [row]
+            if row['_unit'].get('entity_type')=='translation_auxiliary' and (len(group)<len(siblings)
+                    or not any(item['_unit'].get('entity_type')!='translation_auxiliary' for item in group)):
+                continue  # A generated translation can never replace its original evidence.
             content = "\n".join(item["content"] for item in group)
             if len(content) > budget:
                 continue
@@ -259,7 +279,8 @@ class RetrievalEngine:
             unknown = [key for key in context.filters if row[key] in ("", "*")]
             evidence.update(content=content, location="；".join(dict.fromkeys(item["location"] for item in group)),
                 citation="E" + str(len(out)+1), source_metadata=row["_source"], unit_metadata=unit,
-                selection_required=any(item["id"] in protected for item in group),
+                selection_required=any(item["id"] in protected for item in group) or bool(
+                    requested and row['_source'].get('language') in ('en','bilingual') and not same_source),
                 match_reasons=sorted(reasons[cid]), applicability={"unknown_fields": unknown,
                     "status": row["_source"].get("applicability_status", "unknown")})
             out.append(evidence)
@@ -276,7 +297,7 @@ class RetrievalEngine:
                     code in row_document_ids(lookup[item["id"]]) and not item["unit_metadata"]["clause_incomplete"]
                     for item in out) for code in requested):
                 break
-            if len(out) >= self.config["retrieval"].get("top_k", 3):
+            if len(out) >= evidence_limit:
                 break
         if any(e["applicability"]["unknown_fields"] or e["applicability"]["status"] == "unknown" for e in out):
             warn("applicability_unknown", "部分证据的工程适用性未确认；字段为空不代表适用于所有设备和工况。", "note")

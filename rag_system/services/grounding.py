@@ -2,6 +2,31 @@
 import re
 
 
+EXPANSION = re.compile(r'(?<![A-Za-z0-9])(?:\*\*)?([A-Z][A-Z0-9-]{1,11}s?)(?:\*\*)?\s*[（(]([^()（）\n]{4,100})[）)]')
+
+
+def normalize_citations(answer):
+    return re.sub(r'\[(E\d+(?:\s*[,，、]\s*E\d+)+)\]',
+                  lambda match:''.join(f'[{ref}]' for ref in re.findall(r'E\d+',match[1])),answer)
+
+
+def strip_unprovided_expansions(answer, evidence):
+    """Delete only unprovided parenthetic expansions, keeping the source label.
+
+    Do not invent a replacement or translate an unknown abbreviation. Other
+    unsupported prose remains the reviewer's responsibility, not this check.
+    """
+    by_id = {e['citation']:e['content'] for e in evidence}
+    def paragraph(match):
+        text=match.group()
+        source='\n'.join(by_id.get(ref,'') for ref in re.findall(r'\[(E\d+)\]',text))
+        def replace(expansion):
+            value=re.sub(r'\s+',' ',expansion.group(2)).strip().casefold()
+            return expansion.group() if value in re.sub(r'\s+',' ',source).casefold() else expansion.group(1)
+        return EXPANSION.sub(replace,text) if source else text
+    return re.sub(r'[^\n]+(?:\n(?!\s*\n)[^\n]+)*',paragraph,answer)
+
+
 def normalize_quantified_list(answer, evidence):
     """Move a shared qualifier above one simple same-source bullet list.
 
@@ -36,6 +61,10 @@ def grounding_issues(answer, evidence, question=''):
             continue  # Citation presence is checked separately by the adapter.
         source = '\n'.join(by_id.get(ref, '') for ref in refs)
         text = re.sub(r'\[E\d+\]', '', paragraph)
+        for expansion in EXPANSION.finditer(text):
+            value = re.sub(r'\s+', ' ', expansion.group(2)).strip().casefold()
+            if value not in re.sub(r'\s+', ' ', source).casefold():
+                issues.append('缩略词展开未出现在引用原文中')
         if re.search(r'判断条件|还要求哪些条件|需要哪些条件|全部条件',question) and re.search(r'时间阈值内[^。]*且',source):
             if not re.search(r'时间|时限|时段|期限',answer):
                 issues.append('条件回答遗漏了引用原文的时间限制')
@@ -45,7 +74,10 @@ def grounding_issues(answer, evidence, question=''):
             pattern = r'(?<![A-Za-z0-9.])\d+(?:\.\d+)?(?:\s*[%％])?(?![\d.])'
             def canonical(value):
                 return re.sub(r'\s','',value).replace('％','%').lstrip('0') or '0'
-            values = re.findall(pattern, text)
+            # Alphanumeric labels such as GSI-23 and N-16 are identifiers,
+            # not newly asserted numerical limits. Never strip bare numbers.
+            numeric_text=re.sub(r'(?<![A-Za-z0-9_.-])[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)+(?![A-Za-z0-9_-]|\.\d)','',text)
+            values = re.findall(pattern, numeric_text)
             source_values = {canonical(value) for value in re.findall(pattern, source)}
             for value in values:
                 if canonical(value) not in source_values:
@@ -61,4 +93,26 @@ def grounding_issues(answer, evidence, question=''):
             if re.search(r'\d', clause) and '可能' in source and re.search(r'只有|均为|全部|所有', clause):
                 if not re.search(r'可能|例如|示例|如果|假设|不能|并非|未|不', clause):
                     issues.append('数值描述可能丢失原文限定条件')
+    # Narrow translation/scope checks use the actual local citation, rather
+    # than letting a different source elsewhere in a paragraph supply it.
+    from rag_system.services.reference_review import claim_spans
+    for claim in claim_spans(answer):
+        refs=re.findall(r'E\d+',answer[claim['start']:claim['end']])
+        source='\n'.join(by_id.get(ref,'') for ref in refs)
+        text=claim['text']
+        if re.search(r'no further action[\s\S]*analys',source,re.I):
+            for statement in re.finditer(r'分析不再需要|不再需要[^。]{0,30}分析',text):
+                prefix=text[max(0,statement.start()-20):statement.start()]
+                if not re.search(r'(?:不|未|并非)(?:能|足以)?(?:表示|意味着|代表|说明|证明|认定)\s*$',prefix):
+                    issues.append('把不需进一步行动扩大为不需开展分析')
+            for statement in re.finditer(r'(?:no (?:longer )?need|eliminates? the need)[^.]{0,80}(?:perform|conduct|carry out)[^.]{0,80}analys',text,re.I):
+                prefix=text[max(0,statement.start()-20):statement.start()]
+                if not re.search(r'\b(?:not|never|cannot)\s*$',prefix,re.I):
+                    issues.append('把无需进一步行动扩大为无需开展分析，请保留原文行动范围')
+        if re.search(r'N[- ]?16',text,re.I) and re.search(r'衰变|衰减|decay',text,re.I) and not re.search(r'decay|衰变|衰减',source,re.I):
+            issues.append('所引原段未包含N-16衰变说明，请核对实际支持该句的引用')
+        for clause in re.split(r'[。；;\n]',text):
+            if re.search(r'风险(?:已经|已|均已|全部已)(?:得到处理|消除|解决)',clause) and not re.search(r'未|不|并非|是否|吗',clause):
+                if not re.search(r'风险[^。]{0,20}(?:已消除|已经解决|已解决|得到处理)|risk[^.]{0,60}(?:eliminat|resolv|address)',source,re.I):
+                    issues.append('引用原文未明确说明风险已经消除或解决，请保留原文的行动与分析范围')
     return list(dict.fromkeys(issues))

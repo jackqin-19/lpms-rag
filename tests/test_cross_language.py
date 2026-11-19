@@ -10,7 +10,7 @@ class CrossLanguageTests(RagTestCase):
         self.add_document('Another synthetic reference.', filename='other.md', metadata={'language':'en'})
         rows = self.rag.repository.published_units()
         self.rag.repository.save_vectors(rows, [[.45,.893] for row in rows],self.config['embedding']['model'])
-        with patch.object(self.client,'embed',return_value=[[1,0]]) as embed:
+        with patch.object(self.client,'embed',side_effect=lambda texts:[[1,0] for _ in texts]) as embed:
             evidence,_,_ = self.rag.retrieve('In CN123456789B, what is an effective channel?')
         self.assertEqual({e['doc_id'] for e in evidence},{wanted['id']})
         self.assertIn('CN123456789B',embed.call_args.args[0][0])

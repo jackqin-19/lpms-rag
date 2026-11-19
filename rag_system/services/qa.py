@@ -121,6 +121,13 @@ class QAService:
                             mode = "本地模型生成"
                             stats["generation_evidence_count"] = len(evidence)
                             validation["reference_ids"] = "checked" if re.search(r"\[E\d+\]",answer) else "not_applicable"
+                            alignment=usage.get('reference_alignment',{})
+                            if alignment:
+                                validation['reference_alignment']=alignment['status']
+                                if alignment['status']=='unavailable':
+                                    warn('reference_alignment_unavailable','引用的相似度辅助检查未完成；仍需逐项核对原文。','detail')
+                                elif alignment['status']=='needs_review':
+                                    warn('reference_alignment_needs_review','部分回答的引用与其他原段存在相似度偏差，需要核对；当前解释尚未确认由所引原文支持。')
                             if validation["reference_ids"] == "checked":
                                 warn("reference_ids_checked", "引用编号已检查；每项结论是否被原文支持仍需核对，不代表自动完成专业审查。", "detail")
                             break

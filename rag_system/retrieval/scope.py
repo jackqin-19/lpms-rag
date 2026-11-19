@@ -5,6 +5,7 @@ import unicodedata
 
 PATENT = re.compile(r"(?<![A-Za-z0-9])CN\s*(\d(?:\s*\d){6,11})\s*([A-Z]\d?)(?![A-Za-z0-9])", re.I)
 DOI = re.compile(r"(?<![A-Za-z0-9])10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)
+NRC = re.compile(r"(?<![A-Za-z0-9-])NRC[\s-]+(RIS|IN)[\s-]+(\d{2,4})[\s-]+(\d{2,3})(?![A-Za-z0-9-])", re.I)
 LOCATOR = re.compile(
     r"\[(?P<start>\d{4})\]\s*(?:至|到|[-–—~～])\s*\[(?P<end>\d{4})\]"
     r"|第\s*(?P<cstart>\d{1,4})\s*(?:至|到|[-–—~～])\s*(?P<cend>\d{1,4})\s*段"
@@ -24,7 +25,17 @@ def mentions(text):
         while code.endswith(')') and code.count(')') > code.count('('):
             code = code[:-1]
         hits.append((code, match.start(), match.start()+len(code)))
+    hits.extend(('NRC-'+'-'.join(match.groups()).upper(), match.start(), match.end()) for match in NRC.finditer(text))
     return sorted(hits, key=lambda item: item[1])
+
+
+def registered_code(value):
+    """Opaque registered report codes are labels, never inferred topic names."""
+    value = normalized(str(value)).strip()
+    if (re.fullmatch(r'[A-Za-z][A-Za-z0-9._:/-]{5,119}', value)
+            and re.search(r'\d', value) and re.search(r'[-_/]', value)):
+        return value.upper()
+    return ''
 
 
 def patent_ids(text):
@@ -63,9 +74,17 @@ class QueryScope:
     ranking_question: str = ""
 
 
-def parse_scope(question, titles=None):
+def parse_scope(question, titles=None, registered=None):
     text = normalized(question)
     hits = mentions(text)
+    # Only whole, registered labels resolve opaque report identifiers. Treat
+    # spaces and hyphens as layout variants; never match a prefix or a topic.
+    for label, code in (registered or {}).items():
+        parts = re.split(r'[\s-]+', normalized(label))
+        pattern = r'(?<![A-Za-z0-9_-])'+r'[\s-]+'.join(re.escape(part) for part in parts)+r'(?![A-Za-z0-9_-])'
+        for match in re.finditer(pattern, text, re.I):
+            if not any(match.start() < end and match.end() > start for _, start, end in hits):
+                hits.append((code, match.start(), match.end()))
     # Only exact long registered titles resolve a source. A topic resemblance
     # must never silently filter out other literature.
     title_spans = []
@@ -79,7 +98,7 @@ def parse_scope(question, titles=None):
             title_spans.append((left, left+len(title)))
     hits.sort(key=lambda item: item[1])
     ranking = text
-    for left, right in sorted(title_spans, reverse=True):
+    for left, right in sorted(set(title_spans+[(start,end) for _,start,end in hits]), reverse=True):
         ranking = ranking[:left]+' '+ranking[right:]
     result = QueryScope(documents=list(dict.fromkeys(code for code, _, _ in hits)),
                         ranking_question=ranking.strip() or text)

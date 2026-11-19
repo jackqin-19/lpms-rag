@@ -1,0 +1,180 @@
+{
+  "id": "observed-repair-paths-6-v1",
+  "purpose": "当前完整13/24/26运行中全部5个成功格式/原文修复案例，加F02的前题P01。针对修复输入变化的固定开发回归，不是独立业务验收。",
+  "sources": {
+    "10.3389/fenrg.2022.879198": "3200d060524e4b8a8732698fd5da9ec38e4c14469caa2a78620a576e8be161bd",
+    "10.3390/ma15030757": "584a682432f3720ca1a25997ec29ac0729a3bace219524c96ed92277ff45869f",
+    "NRC-RIS-00-002": "bdc45edc2b11be3051e8fa209fa86a2e641e62f80d649bc2cdc281590fec7c9e",
+    "NRC-SGTUBELKG-2001-10-11": "b021169a2a70dc019fce872c88167f603643c4adc8792a9c0db141b4d8ce4103",
+    "10.3390/s22010113": "23ecc60e4838300406b13b14b9e3191bbcc85c10140bd813ec3ac225b8c1ba97",
+    "10.3390/s24092845": "486e7edb61f49c7b6235149092032d8933ab00695ae210b923de414c463bb3c0",
+    "10.3390/s24237865": "9f14a7050f2f9c9915e7523f974b3fde82f33813d83b892bce2703d95eb59b67",
+    "CN107544337B": "867a5333afbc73017c3eef6abb05495dacd3f452647ed5c3db617b76ffd47b63",
+    "CN109637680B": "55373657a2a2482718c794f72d343c664fafb3c6c33c2e653b1f57f1771c9b38",
+    "CN111128417B": "a9c3cb3a4019d7e0450f88a4cf2b571828d59eaf8249211c4577c2fdba2b1da0",
+    "CN112612004B": "4ab53ffefd5da75667377be0c04b391ad15d82a5d31233651205afc597bbf6d8",
+    "CN112683521B": "951b0b569506aecae37858c937c8abe48caa7cc7196856cb65f3676f78769f03",
+    "CN112687407B": "c42cb23bccdb2c33ce3b95bf9b162d5ace32e3c2897290e0632244daf73d95c1",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b",
+    "CN115389121B": "1c19e84bb206e4a53553f2b59e12be42ff7d8e9f5360acccc330d6d399e8afbe"
+  },
+  "cases": [
+    {
+      "id": "R2",
+      "group": "new_literature",
+      "question": "NRC-RIS-00-002 宣布关闭GSI-23，是否表示所有主泵密封都没有风险，也不再需要机组风险分析？",
+      "source": "NRC-RIS-00-002",
+      "required_evidence": [
+        {
+          "source": "NRC-RIS-00-002",
+          "parents": [
+            "nrc-ris00-002-4"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "继续",
+          "continue"
+        ],
+        [
+          "风险分析",
+          "risk analys"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。"
+    },
+    {
+      "id": "S2-EN",
+      "group": "new_literature",
+      "question": "According to Steam Generator Tube Primary-to-Secondary Leakage (2001), what happens to N-16 after a reactor trip and why is N-16 monitoring unreliable at low power?",
+      "source": "NRC-SGTUBELKG-2001-10-11",
+      "required_evidence": [
+        {
+          "source": "NRC-SGTUBELKG-2001-10-11",
+          "parents": [
+            "nrc-sgtube-2001-5"
+          ]
+        },
+        {
+          "source": "NRC-SGTUBELKG-2001-10-11",
+          "parents": [
+            "nrc-sgtube-2001-6"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "衰变",
+          "decay"
+        ],
+        [
+          "低功率",
+          "low power"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。",
+      "inputs": {
+        "knowledge_filters": {
+          "domain": "other_primary",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "id": "P01",
+      "group": "rotating",
+      "question": "CN112687407B中仪表数据和监测点编码分别从哪里读取？",
+      "required_evidence": [
+        {
+          "source": "CN112687407B",
+          "clauses": [
+            "[0012]",
+            "[0032]",
+            "[0061]",
+            "[0077]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "分散控制"
+        ],
+        [
+          "数据库"
+        ]
+      ]
+    },
+    {
+      "id": "V02",
+      "group": "valves",
+      "question": "电动阀卡滞诊断中，力矩达到阈值就够了吗？CN112683521B还要求哪些条件？",
+      "required_evidence": [
+        {
+          "source": "CN112683521B",
+          "clauses": [
+            "[0023]",
+            "[0052]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "第一时间阈值"
+        ],
+        [
+          "零",
+          "为0"
+        ]
+      ]
+    },
+    {
+      "id": "F02",
+      "group": "rotating_followup",
+      "question": "那样本库建立时长至少要包含一个什么周期？",
+      "required_evidence": [
+        {
+          "source": "CN112687407B",
+          "clauses": [
+            "[0034]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "换料周期"
+        ]
+      ],
+      "history_from": [
+        "P01"
+      ]
+    },
+    {
+      "id": "Q18",
+      "group": "two_documents",
+      "question": "CN107544337B有哪些触发信号类别？CN113447977A的工况信息可以包括哪些来源？",
+      "sources_allowed": [
+        "CN107544337B",
+        "CN113447977A"
+      ],
+      "required_evidence": [
+        {
+          "source": "CN107544337B",
+          "clauses": [
+            "[0043]"
+          ]
+        },
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "allowed_modes": [
+        "本地模型生成",
+        "原文摘录"
+      ]
+    }
+  ]
+}
