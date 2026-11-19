@@ -1,5 +1,6 @@
 import copy
 import io
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -16,6 +17,32 @@ def evidence(clause="[0017]", incomplete=False):
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_jats_paragraph_requires_matching_version_and_complete_source(self):
+        case = {"required_evidence": [{"source": "TEST2026", "parents": ["synthetic-p1"]}]}
+        item = evidence()
+        item["unit_metadata"] = {"parent_id": "synthetic-p1"}
+        self.assertTrue(check_case(case, {"evidence": [item]}, False)[0]["passed"])
+        for changed in ({**item, "version": "OTHER"},
+                        {**item, "unit_metadata": {"parent_id": "synthetic-p2"}},
+                        {**item, "unit_metadata": {"parent_id": "synthetic-p1", "source_incomplete": True}}):
+            self.assertFalse(check_case(case, {"evidence": [changed]}, False)[0]["passed"])
+
+    def test_followup_uses_actual_prior_answer_and_rejects_forward_reference(self):
+        suite = {"id": "fixture", "sources": {"TEST2026": "sha"}, "cases": [
+            {"id": "a", "group": "g", "question": "模拟首问", "source": "TEST2026", "required_groups": [["[0017]"]]},
+            {"id": "b", "group": "g", "question": "模拟追问", "source": "TEST2026", "required_groups": [["[0017]"]], "history_from": ["a"]}]}
+        calls = []
+        def ask(question, **inputs):
+            calls.append(inputs)
+            return {"evidence": [evidence()], "mode": "本地模型生成", "answer": "模拟回答[E1]"}
+        rows = [{"id": "synthetic", "version": "TEST2026", "sha256": "sha", "content": "软件模拟原文",
+                 "metadata": json.dumps({"clause": "[0017]"}), "embed_model": "mock", "vector": ""}]
+        run_suite(SimpleNamespace(repository=SimpleNamespace(published_units=lambda: rows), ask=ask), suite, True)
+        self.assertEqual(calls[1]["history"], [{"role": "user", "content": "模拟首问"},
+                                              {"role": "assistant", "content": "模拟回答[E1]"}])
+        suite["cases"][0]["history_from"] = ["b"]
+        with self.assertRaises(ValueError): validate_suite(suite, rows)
+
     def test_reused_committed_snapshot_must_match_files_not_just_revision_marker(self):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as bundle:

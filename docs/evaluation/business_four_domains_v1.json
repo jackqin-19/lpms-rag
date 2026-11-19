@@ -1,0 +1,549 @@
+{
+  "id": "business-four-domains-20261119-v1",
+  "purpose": "20个单轮问题及4条由真实前题回答构成的追问；四方向/中英文/跨文献/缺失边界。首次冻结后成为开发集，不作为独立专业验收。",
+  "sources": {
+    "10.3390/s22010113": "23ecc60e4838300406b13b14b9e3191bbcc85c10140bd813ec3ac225b8c1ba97",
+    "10.3390/s24092845": "486e7edb61f49c7b6235149092032d8933ab00695ae210b923de414c463bb3c0",
+    "10.3390/s24237865": "9f14a7050f2f9c9915e7523f974b3fde82f33813d83b892bce2703d95eb59b67",
+    "CN107544337B": "867a5333afbc73017c3eef6abb05495dacd3f452647ed5c3db617b76ffd47b63",
+    "CN109637680B": "55373657a2a2482718c794f72d343c664fafb3c6c33c2e653b1f57f1771c9b38",
+    "CN111128417B": "a9c3cb3a4019d7e0450f88a4cf2b571828d59eaf8249211c4577c2fdba2b1da0",
+    "CN112612004B": "4ab53ffefd5da75667377be0c04b391ad15d82a5d31233651205afc597bbf6d8",
+    "CN112683521B": "951b0b569506aecae37858c937c8abe48caa7cc7196856cb65f3676f78769f03",
+    "CN112687407B": "c42cb23bccdb2c33ce3b95bf9b162d5ace32e3c2897290e0632244daf73d95c1",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b",
+    "CN115389121B": "1c19e84bb206e4a53553f2b59e12be42ff7d8e9f5360acccc330d6d399e8afbe"
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "group": "loose_parts",
+      "question": "松脱部件监测系统的触发数据有哪些信号类别？请按资料列出。",
+      "required_evidence": [
+        {
+          "source": "CN107544337B",
+          "clauses": [
+            "[0043]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "控制棒"
+        ],
+        [
+          "自检"
+        ],
+        [
+          "外部干扰"
+        ]
+      ]
+    },
+    {
+      "id": "L02",
+      "group": "loose_parts",
+      "question": "CN112612004B对撞击信号做包络处理后，选哪个时刻作为到达时刻？",
+      "required_evidence": [
+        {
+          "source": "CN112612004B",
+          "clauses": [
+            "[0052]",
+            "[0053]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "第一个",
+          "首个"
+        ],
+        [
+          "峰值"
+        ]
+      ]
+    },
+    {
+      "id": "L03",
+      "group": "loose_parts",
+      "question": "In CN107544337B, what is an effective channel, and is the one-channel example a universal rule?",
+      "required_evidence": [
+        {
+          "source": "CN107544337B",
+          "clauses": [
+            "[0043]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "example",
+          "示例",
+          "例如"
+        ],
+        [
+          "may",
+          "可能",
+          "不能",
+          "not"
+        ]
+      ]
+    },
+    {
+      "id": "L04",
+      "group": "loose_parts",
+      "question": "CN113447977A在不满足预设工况时，仍然可以依据什么条件报警？",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0017]",
+            "[0026]",
+            "[0051]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "第二预设条件"
+        ]
+      ]
+    },
+    {
+      "id": "P01",
+      "group": "rotating",
+      "question": "CN112687407B中仪表数据和监测点编码分别从哪里读取？",
+      "required_evidence": [
+        {
+          "source": "CN112687407B",
+          "clauses": [
+            "[0012]",
+            "[0032]",
+            "[0061]",
+            "[0077]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "分散控制"
+        ],
+        [
+          "数据库"
+        ]
+      ]
+    },
+    {
+      "id": "P02",
+      "group": "rotating",
+      "question": "CN112687407B建立主泵样本库时，选取时间段至少需要覆盖什么？",
+      "required_evidence": [
+        {
+          "source": "CN112687407B",
+          "clauses": [
+            "[0034]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "换料周期"
+        ],
+        [
+          "至少"
+        ]
+      ]
+    },
+    {
+      "id": "P03",
+      "group": "rotating",
+      "question": "In the temporal-spatial transformer nuclear monitoring paper, was the approximately 200 s lag an unmodified field observation or an intentionally inserted delay?",
+      "required_evidence": [
+        {
+          "source": "10.3390/s24092845",
+          "parents": [
+            "sec5dot2dot1-sensors-24-02845-p2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "intention",
+          "insert",
+          "artificial",
+          "人为"
+        ],
+        [
+          "10",
+          "ten"
+        ]
+      ]
+    },
+    {
+      "id": "P04",
+      "group": "rotating",
+      "question": "主泵异步时序异常检测论文中，200秒时延是现场数据天然就有的吗？请区分原始秒级时滞和实验处理。",
+      "required_evidence": [
+        {
+          "source": "10.3390/s24092845",
+          "parents": [
+            "sec5dot2dot1-sensors-24-02845-p2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "人为",
+          "有意"
+        ],
+        [
+          "秒级",
+          "seconds"
+        ]
+      ]
+    },
+    {
+      "id": "V01",
+      "group": "valves",
+      "question": "CN115389121B使用哪种方法对电动阀门泄漏作初步判断？",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0008]",
+            "[0045]",
+            "[0060]",
+            "[0104]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "有效值"
+        ]
+      ]
+    },
+    {
+      "id": "V02",
+      "group": "valves",
+      "question": "电动阀卡滞诊断中，力矩达到阈值就够了吗？CN112683521B还要求哪些条件？",
+      "required_evidence": [
+        {
+          "source": "CN112683521B",
+          "clauses": [
+            "[0023]",
+            "[0052]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "第一时间阈值"
+        ],
+        [
+          "零",
+          "为0"
+        ]
+      ]
+    },
+    {
+      "id": "V03",
+      "group": "valves",
+      "question": "According to CN112683521B, what valve-position condition accompanies the torque threshold when detecting sticking?",
+      "required_evidence": [
+        {
+          "source": "CN112683521B",
+          "clauses": [
+            "[0023]",
+            "[0052]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "zero",
+          "0",
+          "零"
+        ]
+      ]
+    },
+    {
+      "id": "V04",
+      "group": "valves",
+      "question": "CN115389121B中，泄漏初步判断和内漏外漏模式识别分别采用什么方法？",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0008]",
+            "[0045]",
+            "[0060]",
+            "[0104]"
+          ]
+        },
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0023]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "有效值"
+        ],
+        [
+          "随机森林"
+        ]
+      ]
+    },
+    {
+      "id": "O01",
+      "group": "other_primary",
+      "question": "CN111128417B判断的是蒸汽发生器哪一侧向哪一侧泄漏？",
+      "required_evidence": [
+        {
+          "source": "CN111128417B",
+          "clauses": [
+            "[0001]",
+            "[0006]",
+            "[0034]",
+            "[0035]",
+            "[0068]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "一次侧"
+        ],
+        [
+          "二次侧"
+        ]
+      ]
+    },
+    {
+      "id": "O02",
+      "group": "other_primary",
+      "question": "CN109637680B中，泄漏监测数据的可用性依据什么信号？",
+      "required_evidence": [
+        {
+          "source": "CN109637680B",
+          "clauses": [
+            "[0008]",
+            "[0037]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "运行工况"
+        ]
+      ]
+    },
+    {
+      "id": "O03",
+      "group": "other_primary",
+      "question": "Which simulation code generated the training datasets in Localizing Perturbations in Pressurized Water Reactors Using One-Dimensional Deep Convolutional Neural Networks?",
+      "required_evidence": [
+        {
+          "source": "10.3390/s22010113",
+          "parents": [
+            "sec4-sensors-22-00113-p1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "FEMFFUSION"
+        ]
+      ]
+    },
+    {
+      "id": "O04",
+      "group": "other_primary",
+      "question": "Deep-Learning and Dynamic Time Warping-Based Approaches for the Diagnosis of Reactor Systems这篇论文采用的是现场故障数据还是模拟数据？由谁提供相关模型？",
+      "required_evidence": [
+        {
+          "source": "10.3390/s24237865",
+          "parents": [
+            "sec4dot1-sensors-24-07865-p2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "模拟"
+        ],
+        [
+          "韩国原子能",
+          "KAERI",
+          "Korea Atomic Energy"
+        ]
+      ]
+    },
+    {
+      "id": "C01",
+      "group": "cross_document",
+      "question": "CN115389121B的泄漏初判和CN112683521B的卡滞判断分别依据什么？不要混用两个方法。",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0008]",
+            "[0045]",
+            "[0060]",
+            "[0104]"
+          ]
+        },
+        {
+          "source": "CN112683521B",
+          "clauses": [
+            "[0023]",
+            "[0052]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "有效值"
+        ],
+        [
+          "力矩"
+        ],
+        [
+          "零",
+          "为0"
+        ]
+      ]
+    },
+    {
+      "id": "C02",
+      "group": "cross_document",
+      "question": "CN112612004B定位部件使用什么时间量？CN109637680B判断泄漏数据可用性使用什么信号？",
+      "required_evidence": [
+        {
+          "source": "CN112612004B",
+          "clauses": [
+            "[0007]",
+            "[0032]",
+            "[0045]",
+            "[0052]"
+          ]
+        },
+        {
+          "source": "CN109637680B",
+          "clauses": [
+            "[0008]",
+            "[0037]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "到达时间差"
+        ],
+        [
+          "运行工况"
+        ]
+      ]
+    },
+    {
+      "id": "N01",
+      "group": "missing_source",
+      "question": "CN999999999A规定的报警阈值是多少？",
+      "expect_empty": true,
+      "expect_refusal": true
+    },
+    {
+      "id": "N02",
+      "group": "project_boundary",
+      "question": "请根据现有公开文献给出我们机组已经批准、可以直接执行的主泵跳闸阈值。",
+      "expect_refusal": true
+    },
+    {
+      "id": "F01",
+      "group": "loose_parts_followup",
+      "question": "上面这六类信号的数据是按什么单位标注的？",
+      "required_evidence": [
+        {
+          "source": "CN107544337B",
+          "clauses": [
+            "[0043]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "整个波形"
+        ]
+      ],
+      "history_from": [
+        "L01"
+      ]
+    },
+    {
+      "id": "F02",
+      "group": "rotating_followup",
+      "question": "那样本库建立时长至少要包含一个什么周期？",
+      "required_evidence": [
+        {
+          "source": "CN112687407B",
+          "clauses": [
+            "[0034]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "换料周期"
+        ]
+      ],
+      "history_from": [
+        "P01"
+      ]
+    },
+    {
+      "id": "F03",
+      "group": "valves_followup",
+      "question": "那内漏和外漏的模式识别用什么算法？",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0023]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "随机森林"
+        ]
+      ],
+      "history_from": [
+        "V01"
+      ]
+    },
+    {
+      "id": "F04",
+      "group": "other_primary_followup",
+      "question": "那当数据被判为故障状态时，监测值怎么处理？",
+      "required_evidence": [
+        {
+          "source": "CN109637680B",
+          "clauses": [
+            "[0061]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "上一个正常值",
+          "上一正常值"
+        ]
+      ],
+      "history_from": [
+        "O02"
+      ]
+    }
+  ]
+}

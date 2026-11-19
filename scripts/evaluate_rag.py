@@ -55,6 +55,13 @@ def evidence_groups(case):
             + case.get("required_evidence", []))
 
 
+def matches_group(version, metadata, group):
+    """Freeze a patent clause or a JATS paragraph, always in its source version."""
+    return version == group["source"] and (
+        metadata.get("clause") in group.get("clauses", [])
+        or metadata.get("parent_id") in group.get("parents", []))
+
+
 def alias_suite(suite):
     """Derive query-only aliases independently of the production normalizer.
 
@@ -92,9 +99,9 @@ def check_case(case, result, generated):
     if case.get("sources_allowed"):
         add("source_scope", all(item["version"] in case["sources_allowed"] for item in evidence))
     for index, group in enumerate(evidence_groups(case), 1):
-        matches = [item for item in evidence if item["version"] == group["source"]
-                   and item["unit_metadata"].get("clause") in group["clauses"]]
-        add(f"required_group_{index}", any(not item["unit_metadata"].get("clause_incomplete") for item in matches))
+        matches = [item for item in evidence if matches_group(item["version"], item["unit_metadata"], group)]
+        add(f"required_group_{index}", any(not item["unit_metadata"].get("clause_incomplete")
+            and not item["unit_metadata"].get("source_incomplete") for item in matches))
     for clause, pages in case.get("required_pages", {}).items():
         add("pages_" + clause, any(item["unit_metadata"].get("clause") == clause
             and item["unit_metadata"].get("pdf_pages") == pages for item in evidence))
@@ -125,12 +132,16 @@ def validate_suite(suite, rows):
         source_rows = [row for row in rows if row["version"] == code and row["sha256"] == sha]
         if not source_rows:
             raise ValueError(f"评测资料缺失或原件指纹已变化：{code}；本次不能作同库对照")
+    previous = set()
     for case in cases:
+        if any(case_id not in previous for case_id in case.get("history_from", [])):
+            raise ValueError("追问只能引用本轮已运行的前题：" + case["id"])
+        previous.add(case["id"])
         if not evidence_groups(case) and not case.get("expect_refusal"):
             raise ValueError("每题必须有必要证据组或资料不足预期：" + case["id"])
         for group in evidence_groups(case):
-            if not group.get("clauses") or not any(row["version"] == group["source"]
-                    and json.loads(row["metadata"]).get("clause") in group["clauses"] for row in rows):
+            if not (group.get("clauses") or group.get("parents")) or not any(
+                    matches_group(row["version"], json.loads(row["metadata"]), group) for row in rows):
                 raise ValueError("必要证据组未在当前发布库找到：" + case["id"])
 
 
@@ -143,7 +154,18 @@ def run_suite(rag, suite, generated=False):
     results = []
     for case in suite["cases"]:
         try:
-            result = rag.ask(case["question"], generate=generated, **case.get("inputs", {}))
+            inputs = copy.deepcopy(case.get("inputs", {}))
+            if case.get("history_from"):
+                history = []
+                for case_id in case["history_from"]:
+                    previous = next(item for item in results if item["id"] == case_id)
+                    if "result" not in previous:
+                        raise ValueError("追问前题未完成：" + case_id)
+                    history.append({"role": "user", "content": previous["question"]})
+                    if generated:
+                        history.append({"role": "assistant", "content": previous["result"]["answer"]})
+                inputs["history"] = history
+            result = rag.ask(case["question"], generate=generated, **inputs)
             checks = check_case(case, result, generated)
             assessed = [item["passed"] for item in checks if item["passed"] is not None]
             results.append({"id": case["id"], "group": case["group"], "question": case["question"],

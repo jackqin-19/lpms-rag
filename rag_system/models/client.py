@@ -127,6 +127,7 @@ class OpenAIChatClient:
         system += ('历史对话只帮助理解追问，不是本轮原文依据，引用编号只对应本轮证据。'
                    '发现数字或措辞不一致时只列出原文差异；原文未解释原因就明确说未解释，不补写不同定义、机制或计算方式。'
                    '原文只描述一个可能的示例时，仅说明不能推广到所有情况，不进一步推导相反情形。')
+        english_sources = bool(evidence) and all(e.get("source_metadata",{}).get("language") == "en" for e in evidence)
         documents = {}
         source = []
         for item in evidence:
@@ -138,12 +139,13 @@ class OpenAIChatClient:
                 'source_scope':item.get('source_metadata',{}).get('scope',''),
                 'applicability':{'equipment':item['equipment'],'condition':item['condition'],
                     'status':item.get('applicability',{}).get('status','unknown')}})
-            source.append({'citation':item['citation'],'source_id':sid,'location':item['location'],
+            source.append({'citation':item['citation'],'source_id':sid,'location':(item.get('unit_metadata',{}).get('parent_id') or item['location']) if english_sources else item['location'],
                 'section':item.get('unit_metadata',{}).get('heading',''),
                 'clause_incomplete':item.get('unit_metadata',{}).get('clause_incomplete',False),
                 'original_text':item['content']})
+        coverage = {key:value for key,value in (retrieval_stats or {}).items() if value} if english_sources else (retrieval_stats or {})
         current = json.dumps({'question':question,'known_conditions':conditions,'signal_facts':signal_facts,
-            'sources':documents,'evidence':source,'retrieval_coverage':retrieval_stats or {}},ensure_ascii=False)
+            'sources':documents,'evidence':source,'retrieval_coverage':coverage},ensure_ascii=False)
         messages = self._history_messages(system,current,history,reserve=cfg.get('max_tokens',768))
         payload = {'model':cfg['model'],'stream':False,'temperature':cfg.get('temperature',0.1),
                    'max_tokens':cfg.get('max_tokens',768),'messages':messages}
@@ -154,7 +156,11 @@ class OpenAIChatClient:
         # Reject visibly overlong input rather than knowingly relying on server truncation.
         prompt=''.join(m['content'] for m in payload['messages'])
         estimate=sum(2 if '\u4e00'<=c<='\u9fff' else 1 for c in prompt)
-        if estimate+payload['max_tokens']+128>cfg.get('context_window',4096):
+        if english_sources:
+            # Preserve complete English passages before reserving a long reply.
+            # The same conservative input estimate still bounds the request.
+            payload['max_tokens'] = min(payload['max_tokens'], cfg.get('context_window',4096)-estimate-128)
+        if (english_sources and payload['max_tokens'] < min(128,cfg.get('max_tokens',768))) or estimate+payload['max_tokens']+128>cfg.get('context_window',4096):
             raise ContextBudgetExceeded('输入超过当前上下文的保守长度预算；请缩短问题或信号事实，或减少检索片段后重试')
         response = self._complete(payload,on_delta,cancel)
         if response['choices'][0].get('finish_reason') == 'length':
@@ -169,6 +175,10 @@ class OpenAIChatClient:
         if any(term in answer for term in ('适用性已核对','已完成适用性核对','已通过专家评审','已经专家确认','专家已认可')):
             raise RuntimeError('回答包含未提供的核对或审定状态，已拒绝采用')
         refs = set(re.findall(r'\[(E\d+)\]',answer))
+        # A model may prepend an explanation to the exact designated refusal.
+        # Without citations, discard that prefix entirely; never adopt its claims.
+        if not refs and answer.endswith(REFUSAL):
+            answer = REFUSAL
         valid = {e['citation'] for e in evidence}
         if re.search(r'(?m)^\s*(?:[-*]\s*)?(?:\[E\d+\][ \t]*)+[。.;；]?[ \t]*$', answer):
             raise RuntimeError('引用编号单独成行，未紧跟实际结论，返回原文供核对')

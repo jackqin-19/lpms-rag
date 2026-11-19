@@ -126,8 +126,34 @@ class ScopeTests(RagTestCase):
         self.assertTrue(any(n["code"] == "required_context_fallback" for n in result["notices"]))
 
     def test_incomplete_parent_does_not_count_as_complete_locator_coverage(self):
+        self.config['retrieval']['max_evidence_chars'] = 900
         self.add_clauses([("[0001]", "模拟长原文。"*100), ("[0001]", "模拟续文。"*100)])
         result = self.rag.ask(B + "请解释[0001]", generate=False)
         self.assertEqual(result["mode"], "原文摘录")
         self.assertTrue(result["stats"]["uncovered_source_locators"])
         self.assertFalse(self.client.generate_calls)
+
+    def test_doi_scope_and_exact_title_are_version_bound(self):
+        title = 'Synthetic Study of Reactor Monitoring Dataset Origins'
+        code = '10.1234/SYNTHETIC.2026'
+        wanted = self.add_document('模拟数据集来源说明。', filename='study.md', version=code, title=title)
+        self.add_document('模拟数据集来源说明。', filename='other.md', version='10.1234/other')
+        for question in (code+'的数据集来源？', title+'的数据集来源？'):
+            evidence, _, stats = self.rag.retrieve(question, semantic=False)
+            self.assertEqual({item['doc_id'] for item in evidence}, {wanted['id']})
+            self.assertEqual(stats['requested_document_ids'], [code.lower()])
+        missing = self.rag.ask('10.1234/missing的数据集来源？', generate=False)
+        self.assertFalse(missing['evidence'])
+        self.assertEqual(missing['stats']['missing_document_ids'], ['10.1234/missing'])
+
+    def test_title_topic_similarity_does_not_resolve_a_source(self):
+        title = 'Synthetic Study of Reactor Monitoring Dataset Origins'
+        from rag_system.retrieval.scope import parse_scope
+        scoped = parse_scope(title+'的数据来自哪里？', {title: '10.1234/mock'})
+        self.assertNotIn(title, scoped.ranking_question)
+        self.assertEqual(scoped.documents, ['10.1234/mock'])
+        self.assertFalse(parse_scope('Reactor monitoring数据', {title: '10.1234/mock'}).documents)
+
+    def test_doi_punctuation_preserves_balanced_suffix_parentheses(self):
+        self.assertEqual(parse_scope('(https://doi.org/10.1234/Example).').documents, ['10.1234/example'])
+        self.assertEqual(parse_scope('10.1234/example(abc)').documents, ['10.1234/example(abc)'])

@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 PATENT = re.compile(r"(?<![A-Za-z0-9])CN\s*(\d(?:\s*\d){6,11})\s*([A-Z]\d?)(?![A-Za-z0-9])", re.I)
+DOI = re.compile(r"(?<![A-Za-z0-9])10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)
 LOCATOR = re.compile(
     r"\[(?P<start>\d{4})\]\s*(?:至|到|[-–—~～])\s*\[(?P<end>\d{4})\]"
     r"|第\s*(?P<cstart>\d{1,4})\s*(?:至|到|[-–—~～])\s*(?P<cend>\d{1,4})\s*段"
@@ -15,11 +16,22 @@ def normalized(text):
 
 
 def mentions(text):
-    return [("CN" + re.sub(r"\s+", "", match.group(1)) + match.group(2).upper(), match.start(), match.end())
-            for match in PATENT.finditer(normalized(text))]
+    text = normalized(text)
+    hits = [("CN" + re.sub(r"\s+", "", match.group(1)) + match.group(2).upper(), match.start(), match.end())
+            for match in PATENT.finditer(text)]
+    for match in DOI.finditer(text):
+        code = match.group().rstrip('.,;:').lower()
+        while code.endswith(')') and code.count(')') > code.count('('):
+            code = code[:-1]
+        hits.append((code, match.start(), match.start()+len(code)))
+    return sorted(hits, key=lambda item: item[1])
 
 
 def patent_ids(text):
+    return [code for code in document_ids(text) if code.startswith('CN')]
+
+
+def document_ids(text):
     return list(dict.fromkeys(code for code, _, _ in mentions(text)))
 
 
@@ -48,12 +60,29 @@ class QueryScope:
     clauses: dict = field(default_factory=dict)
     segments: dict = field(default_factory=dict)
     unscoped_clauses: list = field(default_factory=list)
+    ranking_question: str = ""
 
 
-def parse_scope(question):
+def parse_scope(question, titles=None):
     text = normalized(question)
     hits = mentions(text)
-    result = QueryScope(documents=list(dict.fromkeys(code for code, _, _ in hits)))
+    # Only exact long registered titles resolve a source. A topic resemblance
+    # must never silently filter out other literature.
+    title_spans = []
+    for title, code in (titles or {}).items():
+        title = normalized(title)
+        if len(title) < 20:
+            continue
+        left = text.lower().find(title.lower())
+        if left >= 0 and not any(left < right and left+len(title) > start for _, start, right in hits):
+            hits.append((code, left, left+len(title)))
+            title_spans.append((left, left+len(title)))
+    hits.sort(key=lambda item: item[1])
+    ranking = text
+    for left, right in sorted(title_spans, reverse=True):
+        ranking = ranking[:left]+' '+ranking[right:]
+    result = QueryScope(documents=list(dict.fromkeys(code for code, _, _ in hits)),
+                        ranking_question=ranking.strip() or text)
     if not hits:
         result.unscoped_clauses = clause_ids(text)
         return result

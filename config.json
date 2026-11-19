@@ -17,6 +17,6 @@
     "cpu_only": true,
     "min_similarity": 0.5
   },
-  "retrieval": {"top_k": 3, "candidate_k": 10, "max_evidence_chars": 1000},
+  "retrieval": {"top_k": 3, "candidate_k": 10, "max_evidence_chars": 1000, "max_english_evidence_chars": 1600},
   "runtime": "D:/RAGRuntime"
 }

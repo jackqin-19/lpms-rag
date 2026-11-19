@@ -67,6 +67,8 @@ class QAService:
             stats["retrieved_evidence_count"] = len(evidence)
             stats["generation_evidence_count"] = 0
             stats["retrieval_skipped"] = False
+            stats["history_fallback_attempted"] = False
+            stats["history_fallback_used"] = False
             stats["streaming_enabled"] = bool(on_delta and request.generate and self.config['llm'].get('streaming',True))
             mode, usage = "缺少证据", {}
             validation = {"reference_ids": "not_applicable", "claim_support": "not_automatically_verified"}
@@ -89,6 +91,29 @@ class QAService:
                     while candidates:
                         try:
                             answer, usage = self.client.generate_with_knowledge(request.question, conditions, facts, candidates, stats, **options)
+                            if answer == REFUSAL and request.history:
+                                # One bounded second attempt, with the same current
+                                # question and evidence. Old model interpretations
+                                # can distract a small model from a valid passage.
+                                # Do not reretrieve, weaken citation checks, or
+                                # stream unchecked second text onto the first draft.
+                                stats['history_fallback_attempted'] = True
+                                phase('generating', retry_without_history=True)
+                                retry_options = {key:value for key,value in options.items() if key not in ('history','on_delta')}
+                                try:
+                                    retry_answer, retry_usage = self.client.generate_with_knowledge(
+                                        request.question, conditions, facts, candidates, stats, **retry_options)
+                                    usage = {**usage, 'history_retry': retry_usage}
+                                    if retry_answer != REFUSAL:
+                                        answer = retry_answer
+                                        stats['history_fallback_used'] = True
+                                        warn('history_context_retried', '本轮去除历史回答影响后重试生成；当前问题与取回的原文片段保持不变。', 'detail')
+                                except GenerationCancelled:
+                                    raise
+                                except Exception:
+                                    # Keep the original refusal if the retry cannot
+                                    # pass the same adapter and evidence checks.
+                                    warn('history_context_retry_failed', '去除历史后的重试未采用，保留本轮资料不足说明。', 'detail')
                             dropped = len(evidence) - len(candidates)
                             if dropped:
                                 warn("context_reduced", f"上下文预算受限，本次使用{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")

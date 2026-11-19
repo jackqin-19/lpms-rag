@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from rag_system.contracts import AskRequest
-from rag_system.models.client import OpenAIChatClient
+from rag_system.models.client import OpenAIChatClient, REFUSAL
 from rag_system.models.streaming import Cancellation, GenerationCancelled, VisibleText, stream_completion
 from rag_system.retrieval.context import build_context
 from rag_system.services.grounding import grounding_issues
@@ -46,6 +46,33 @@ class StreamTests(unittest.TestCase):
 
 
 class HistoryTests(RagTestCase):
+    def test_refused_followup_retries_once_without_history_or_second_stream(self):
+        self.add_document('这是软件模拟的标注单位原文。')
+        request = AskRequest(question='模拟追问', history=[{'role':'user','content':'模拟前问'},
+                                                        {'role':'assistant','content':'模拟前答'}])
+        callback = lambda text: None
+        with patch.object(self.client,'generate_with_knowledge',side_effect=[(REFUSAL,{}),('模拟回答[E1]',{})]) as generate, patch.object(
+                self.rag.retriever,'retrieve',wraps=self.rag.retriever.retrieve) as retrieve:
+            result = self.rag.qa.ask(request,on_delta=callback)
+        self.assertEqual(generate.call_count,2)
+        self.assertEqual(retrieve.call_count,1)
+        self.assertIn('history',generate.call_args_list[0].kwargs)
+        self.assertNotIn('history',generate.call_args_list[1].kwargs)
+        self.assertNotIn('on_delta',generate.call_args_list[1].kwargs)
+        self.assertEqual(generate.call_args_list[0].args[:5],generate.call_args_list[1].args[:5])
+        self.assertTrue(result['stats']['history_fallback_used'])
+
+    def test_second_refusal_or_cancel_never_becomes_an_infinite_retry(self):
+        self.add_document('软件模拟原文。')
+        request = AskRequest(question='模拟追问',history=[{'role':'user','content':'模拟前问'}])
+        with patch.object(self.client,'generate_with_knowledge',return_value=(REFUSAL,{})) as generate:
+            result = self.rag.qa.ask(request)
+        self.assertEqual(generate.call_count,2)
+        self.assertEqual(result['answer'],REFUSAL)
+        self.assertFalse(result['stats']['history_fallback_used'])
+        with patch.object(self.client,'generate_with_knowledge',side_effect=[(REFUSAL,{}),GenerationCancelled()]):
+            with self.assertRaises(GenerationCancelled):self.rag.qa.ask(request)
+
     def test_nonstream_model_compatibility_returns_whole_answer_without_fake_deltas(self):
         self.config['llm']['streaming']=False
         chat=OpenAIChatClient(self.config);deltas=[]

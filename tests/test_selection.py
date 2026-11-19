@@ -64,6 +64,7 @@ class SelectionTests(RagTestCase):
             self.assertFalse(direct_alarm_branches(context, row))
 
     def test_incomplete_parent_is_never_treated_as_complete_focused_answer(self):
+        self.config['retrieval']['max_evidence_chars'] = 900
         self.add_document("# 单个长章节\n" + POSITIVE + NEGATIVE + "模拟补充说明。" * 180, version=CODE)
         evidence, _, stats = self.rag.retrieve(QUESTION, semantic=False)
         self.assertTrue(evidence[0]["unit_metadata"]["clause_incomplete"])

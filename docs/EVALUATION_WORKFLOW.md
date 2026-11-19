@@ -119,3 +119,9 @@ PostgreSQL固定集检索23通过、3生成依赖项待运行、失败0；57编�
 - `output/evaluations/iteration4_generation_review.json`：接受版本、文件指纹、复核范围及未采用原因。
 
 生成能力现在可用于本机试用；这份记录表示评测已完成，不表示所有问题均通过或已达到项目验收。
+
+## 四方向业务复核集（2026-11-19）
+
+新增[business_four_domains_v1.json](evaluation/business_four_domains_v1.json)：20个单轮问题及4个依赖前题的追问，覆盖四方向、中英文、跨文献和资料不足。英文证据按冻结原件版本与JATS parent_id匹配，不伪造说明书段号；不完整父段不计必要证据已覆盖。history_from仅允许引用同轮较早题目，实际生成时使用前题真实回答；只检索时仅加入前题用户问题。这是核心编排的多轮复核，另以真实会话接口确认服务端历史路径。使用后成为开发集，不能称独立保留集。
+
+执行示例：`python -B scripts/evaluate_rag.py --suite docs/evaluation/business_four_domains_v1.json --generate --output output/evaluations/新文件名.json`。旧26题保持原冻结预期并继续回归。新集已发现同义段落登记过窄，原v1不改分；原始自动结果和逐题原文复核分开记录，详见[本轮记录](BUSINESS_REVIEW_20261119.md)。

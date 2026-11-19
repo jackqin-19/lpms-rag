@@ -5,7 +5,7 @@ import math
 import re
 from dataclasses import replace
 
-from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, heading_fragment, patent_ids, repeated_passage, row_patent_ids
+from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, heading_fragment, patent_ids, repeated_passage, row_document_ids
 from rag_system.retrieval.scope import parse_scope
 
 STOP = {"什么", "哪些", "如何", "怎么", "是否", "可以", "需要", "这个", "我们", "一个", "哪里", "为什么"}
@@ -76,16 +76,21 @@ class RetrievalEngine:
         def warn(code, message, display="warning"):
             warnings.append(message)
             notices.append({"code": code, "message": message, "display": display})
-        scope = parse_scope(context.question)
+        titles = {}
+        for row in rows:
+            identifiers = row_document_ids(row)
+            if len(identifiers) == 1:
+                titles.setdefault(row['title'], set()).update(identifiers)
+        scope = parse_scope(context.question, {title: next(iter(ids)) for title, ids in titles.items() if len(ids) == 1})
         requested = scope.documents
         explicit_locators = any(scope.clauses.values())
-        available = set().union(*(row_patent_ids(row) for row in rows)) if rows else set()
+        available = set().union(*(row_document_ids(row) for row in rows)) if rows else set()
         missing = [code for code in requested if code not in available]
         missing_locators = [{"document": code, "clause": clause} for code, clauses in scope.clauses.items()
                             for clause in clauses if code in available and not any(
-                                code in row_patent_ids(row) and row["_unit"].get("clause") == clause for row in rows)]
+                                code in row_document_ids(row) and row["_unit"].get("clause") == clause for row in rows)]
         if requested:
-            rows = [row for row in rows if any(code in row_patent_ids(row) and
+            rows = [row for row in rows if any(code in row_document_ids(row) and
                     (not scope.clauses.get(code) or row["_unit"].get("clause") in scope.clauses[code]) for code in requested)]
         if scope.unscoped_clauses:
             rows = []
@@ -103,7 +108,7 @@ class RetrievalEngine:
         lengths = [sum(count.values()) for count in counts]
         average = sum(lengths)/max(1, len(rows)) or 1
         df = collections.Counter(term for count in counts for term in count)
-        queries = [("question", context.question, 1.0)]
+        queries = [("question", scope.ranking_question, 1.0)]
         if context.context_query:
             queries.append(("context", context.context_query, 0.5))
         if context.prediction_query:
@@ -146,7 +151,12 @@ class RetrievalEngine:
         if question_ids:
             keyword_ranking = rankings.get("question:keyword", [])
             first = keyword_ranking[0][0] if keyword_ranking else max(question_ids, key=lambda cid: (scores[cid], cid))
-            order = [first] + [cid for cid in order if cid != first]
+            semantic_ranking = rankings.get("question:semantic", []) if not requested and not context.context_query and not context.prediction_query else []
+            if semantic_ranking and next(row['doc_id'] for row in rows if row['id'] == first) != next(
+                    row['doc_id'] for row in rows if row['id'] == semantic_ranking[0][0]):
+                semantic_ranking = []
+            leading = list(dict.fromkeys([first] + ([semantic_ranking[0][0]] if semantic_ranking else [])))
+            order = leading + [cid for cid in order if cid not in leading]
         lookup = {row["id"]: row for row in rows}
         focused_candidate = next((cid for cid in order if cid in question_ids and
                             (_explicit_category_lookup(context, lookup[cid]) or direct_alarm_branches(context, lookup[cid])
@@ -155,7 +165,7 @@ class RetrievalEngine:
             order = [focused_candidate] + [cid for cid in order if cid != focused_candidate]
         protected, closed_sources = [], set()
         for code in requested:
-            candidates = [row for row in rows if code in row_patent_ids(row)]
+            candidates = [row for row in rows if code in row_document_ids(row)]
             if scope.clauses.get(code):
                 for clause in scope.clauses[code]:
                     match = next((row for row in candidates if row["_unit"].get("clause") == clause), None)
@@ -166,8 +176,8 @@ class RetrievalEngine:
                 segment = scope.segments.get(code, context.question)
                 local_context = replace(context, question=segment)
                 ranked = bm25(rows, segment, counts, lengths, average, df)
-                local_ids = [cid for cid, _ in ranked if code in row_patent_ids(lookup[cid])]
-                local_ids += [cid for cid in order if cid not in local_ids and code in row_patent_ids(lookup[cid])]
+                local_ids = [cid for cid, _ in ranked if code in row_document_ids(lookup[cid])]
+                local_ids += [cid for cid in order if cid not in local_ids and code in row_document_ids(lookup[cid])]
                 closed = next((cid for cid in local_ids if _explicit_category_lookup(local_context, lookup[cid])
                     or direct_alarm_branches(local_context, lookup[cid]) or direct_inclusion(local_context, lookup[cid])), None)
                 head = closed or next(iter(local_ids), None)
@@ -186,13 +196,15 @@ class RetrievalEngine:
         out, seen = [], set()
         repeated_count, focused_lookup, focused_branches, focused_inclusion = 0, False, False, False
         budget = self.config["retrieval"].get("max_evidence_chars", 1000)
+        if order and lookup[order[0]]["_source"].get("language") == "en":
+            budget = self.config["retrieval"].get("max_english_evidence_chars", budget)
         for cid in order:
             if cid in seen:
                 continue
             row = lookup[cid]
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
             siblings = sorted(parents.get((row["doc_id"], parent), [row]), key=lambda item: item["sequence"])
-            group = siblings if sum(len(item["content"])+1 for item in siblings) <= min(budget, 900) else [row]
+            group = siblings if sum(len(item["content"])+1 for item in siblings) <= budget else [row]
             content = "\n".join(item["content"] for item in group)
             if len(content) > budget:
                 continue
@@ -234,7 +246,7 @@ class RetrievalEngine:
                 focused_inclusion = True
                 break
             if len(requested) > 1 and set(requested) <= closed_sources and all(any(
-                    code in row_patent_ids(lookup[item["id"]]) and not item["unit_metadata"]["clause_incomplete"]
+                    code in row_document_ids(lookup[item["id"]]) and not item["unit_metadata"]["clause_incomplete"]
                     for item in out) for code in requested):
                 break
             if len(out) >= self.config["retrieval"].get("top_k", 3):
@@ -244,10 +256,10 @@ class RetrievalEngine:
         if any(e["unit_metadata"]["clause_incomplete"] for e in out):
             warn("incomplete_evidence", "部分原文未完整取回或来源边界待核对，已标记片段不完整，请核对全文。")
         uncovered_documents = [code for code in requested if code in available and not any(
-            code in row_patent_ids(lookup[item["id"]]) for item in out)]
+            code in row_document_ids(lookup[item["id"]]) for item in out)]
         uncovered_locators = [{"document": code, "clause": clause} for code, clauses in scope.clauses.items()
             for clause in clauses if {"document": code, "clause": clause} not in missing_locators and code in available and not any(
-                code in row_patent_ids(lookup[item["id"]]) and item["unit_metadata"].get("clause") == clause
+                code in row_document_ids(lookup[item["id"]]) and item["unit_metadata"].get("clause") == clause
                 and not item["unit_metadata"]["clause_incomplete"] for item in out)]
         if uncovered_documents or uncovered_locators:
             warn("required_evidence_uncovered", "当前证据预算或检索结果未覆盖全部指定资料/段落；返回已有原文，不生成完整结论。")

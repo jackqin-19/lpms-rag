@@ -67,7 +67,7 @@
 
 `notices`为兼容性新增数组，每项含`code`、`message`、`display`；display为warning（醒目）、note（简洁提示）或detail（可折叠说明）。例如applicability_unknown为note、reference_ids_checked/context_reduced为detail、incomplete_evidence/generation_fallback为warning。旧warnings数组保持全部文字，原有客户端不必立即修改。stats新增repeated_passages_skipped和focused_category_lookup，分别说明同版重复剔除及狭义类别查找规则是否启用，不表示专业正确率。
 
-后续兼容新增：`stats.focused_condition_lookup`和`focused_inclusion_lookup`表示单段报警分支/包含清单规则是否使用；`requested_document_ids`与`missing_document_ids`记录问题中明确的CN专利编号及当前检索范围缺失项。`requested_document_missing`为醒目notice。仅检索时全部缺失为“缺少证据”，部分缺失返回已有原文；生成时把缺口一同传给模型，以资料为依据回答，不能假装完成完整比较。全部无证据时保留明确缺口，不自动切回无依据的专业回答；普通交流可由用户关闭知识库。其他编号类型尚未支持此约束。
+后续兼容新增：`stats.focused_condition_lookup`和`focused_inclusion_lookup`表示单段报警分支/包含清单规则是否使用；`requested_document_ids`与`missing_document_ids`记录问题中明确的CN专利、DOI及精确完整题名解析所得的已登记版本，并标记当前检索范围缺失项。`requested_document_missing`为醒目notice。仅检索时全部缺失为“缺少证据”，部分缺失返回已有原文；生成时把缺口一同传给模型，以资料为依据回答，不能假装完成完整比较。全部无证据时保留明确缺口，不自动切回无依据的专业回答；普通交流可由用户关闭知识库。完整题名须不少于20字符且只对应一个已登记版本；相似题名、缩写和其他标准编号不自动限定来源。请求/响应结构未改变，无存储迁移。
 
 第三轮为兼容新增返回字段，**不是可直接提交的请求参数**：
 
@@ -120,7 +120,7 @@ source_kind枚举：project_document、standard、research、case_report、publi
 
 资料处理和检索不引用具体回答模型权重。模型适配器位于`rag_system/models/client.py`，当前分别实现Ollama embedding与OpenAI兼容文本回答。
 
-若自研文本服务兼容`POST /v1/chat/completions`，在config.json修改llm的base_url、model、context_window、request_timeout及必要extra_body；鉴权只填写api_key_env环境变量名，不写入密钥。当前接口使用非流式messages，读取choices[0].message.content。不同tokenizer与服务端截断行为需联调验证。
+若自研文本服务兼容`POST /v1/chat/completions`，在config.json修改llm的base_url、model、context_window、request_timeout及必要extra_body；鉴权只填写api_key_env环境变量名，不写入密钥。同步接口使用非流式messages，流式会话使用标准SSE delta并检查finish_reason；不支持流式可配置llm.streaming:false。不同tokenizer与服务端截断行为需联调验证。
 
 多模态输入及模型内部的信号编码不是本次已实现能力，后续应在独立适配器承接；原问题、检索证据和信号结果的业务分工保持一致。
 
@@ -129,3 +129,7 @@ source_kind枚举：project_document、standard、research、case_report、publi
 仅监听本机，未实现生产级身份认证和多人审批。模型离线、上下文超限、引用编号不合法时返回原文摘录及warnings。PostgreSQL连接来自服务端DATABASE_URL环境变量；核心模拟测试显式传入临时SQLite路径，DRF测试使用独立test_zhiju，不能指向正式zhiju。
 
 真实资料的上下文预算修复：同一来源的版本/范围/适用性信息在模型输入中仅保留一次；超限时依次移除末尾证据单元并在warnings/notices提示，不在生成阶段裁断原文或丢弃业务条件。保留单元是否覆盖完整父段另看clause_incomplete；若一份证据仍放不下，回退原文。stats分别报告retrieved_evidence_count与generation_evidence_count。
+
+四方向业务复核后，英文来源优先保全输入证据，必要时在原配置上限内减少本轮max_tokens；不会裁断原问题或原文。token预算不足/回答被截断仍保留原文供核对。retrieval新增max_english_evidence_chars=1600，首候选登记语言为en时启用，默认max_evidence_chars=1000保持中文行为。原文位置在返回evidence中不变，prompt内英文位置采用已登记parent_id及章节；没有接口或索引迁移。
+
+专业追问有证据却被模型明确拒答时，最多一次不带历史的生成重试；检索证据不变，仍走相同适配器和引用/文字对照。stats.history_fallback_attempted/history_fallback_used记录是否尝试/采用；usage.history_retry是第二次用量，顶层usage保留第一次用量，不能误作合计。history_context_retried/history_context_retry_failed为详情通知。第二次内容不增量拼接到第一次草稿，最终result按现有协议替换；取消信号仍有效。

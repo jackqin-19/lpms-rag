@@ -1,6 +1,6 @@
 """Conservative evidence selection rules; no generated text becomes evidence."""
 import re
-from rag_system.retrieval.scope import patent_ids
+from rag_system.retrieval.scope import patent_ids, document_ids
 
 
 def row_patent_ids(row):
@@ -9,6 +9,15 @@ def row_patent_ids(row):
     for value in (row["_source"].get("code", ""), row.get("version", ""),
                   row.get("filename", ""), row.get("title", "")):
         identifiers = patent_ids(str(value))
+        if len(identifiers) == 1:
+            return set(identifiers)
+    return set()
+
+
+def row_document_ids(row):
+    for value in (row['_source'].get('code', ''), row.get('version', ''),
+                  row.get('filename', ''), row.get('title', '')):
+        identifiers = document_ids(str(value))
         if len(identifiers) == 1:
             return set(identifiers)
     return set()

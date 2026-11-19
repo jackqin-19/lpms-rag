@@ -129,12 +129,35 @@ class RetrievalTests(RagTestCase):
         self.assertEqual(self.rag.status()["embedded"], 1)
 
     def test_incomplete_parent_and_page_locators_are_preserved(self):
+        self.config['retrieval']['max_evidence_chars'] = 900
         text = "# 核查\n" + "传感器报警核查需要原始资料。" * 90
         result = self.add_document(text)
         evidence, warnings, stats = self.rag.retrieve("传感器报警", semantic=False)
         self.assertTrue(evidence[0]["unit_metadata"]["clause_incomplete"])
         self.assertIn("行", evidence[0]["location"])
         self.assertTrue(any("不完整" in warning for warning in warnings))
+
+    def test_complete_parent_over_old_900_character_cap_is_reassembled(self):
+        self.config['retrieval']['max_evidence_chars'] = 1600
+        self.add_document('# 模拟完整章节\n' + '模拟监测资料。' * 180)
+        evidence, _, _ = self.rag.retrieve('模拟监测资料', semantic=False)
+        self.assertEqual(len(evidence), 1)
+        self.assertGreater(len(evidence[0]['content']), 900)
+        self.assertFalse(evidence[0]['unit_metadata']['clause_incomplete'])
+
+    def test_strongest_semantic_passage_survives_many_weak_lexical_matches(self):
+        self.config['retrieval']['top_k'] = 2
+        semantic = self.add_document('# 模拟定义\n甲乙丙丁的模拟定义。\n# 模拟概述\n监测数据核查。', filename='semantic.md')
+        for i in range(4):self.add_document('监测数据核查。', filename=f'lexical{i}.md')
+        rows = self.rag.repository.published_units()
+        self.rag.repository.save_vectors(rows, [[1, 0] if '甲乙丙丁' in row['content'] else [0, 1]
+                                              for row in rows], self.config['embedding']['model'])
+        first = next(row['id'] for row in rows if row['doc_id'] == semantic['id'] and '监测数据' in row['content'])
+        others = [row['id'] for row in rows if row['doc_id'] != semantic['id']]
+        with patch.object(self.client, 'embed', return_value=[[1, 0]]), patch(
+                'rag_system.retrieval.engine.bm25', return_value=[(first, 1), *[(key, .9) for key in others]]):
+            evidence, _, _ = self.rag.retrieve('监测数据核查')
+        self.assertTrue(any('甲乙丙丁' in item['content'] for item in evidence))
 
     def test_model_payload_keeps_question_facts_and_original_separate(self):
         self.add_document("报警核查需要查看原件。")
@@ -169,6 +192,25 @@ class RetrievalTests(RagTestCase):
         with patch("rag_system.models.client.post_json", return_value={"choices": [{"message": {"content": "错误引用。[E99]"}}]}):
             with self.assertRaisesRegex(RuntimeError, "有效引用"):
                 chat.generate("核查", {}, {}, evidence)
+
+    def test_uncited_prefix_before_designated_refusal_is_discarded(self):
+        from rag_system.models.client import REFUSAL
+        chat = OpenAIChatClient(self.config)
+        with patch('rag_system.models.client.post_json', return_value={'choices': [{'message': {
+                'content': '前置说明甚至可能包含未经证明的数字999。'+REFUSAL}}]}):
+            answer, _ = chat.generate('软件模拟问题', {}, {}, [])
+        self.assertEqual(answer, REFUSAL)
+
+    def test_empty_coverage_does_not_consume_source_budget(self):
+        chat = OpenAIChatClient(self.config)
+        from rag_system.models.client import REFUSAL
+        self.add_document('Synthetic English evidence.', metadata={'language': 'en'})
+        evidence, _, _ = self.rag.retrieve('Synthetic English evidence', semantic=False)
+        with patch('rag_system.models.client.post_json', return_value={'choices': [{'message': {'content': REFUSAL}}]}) as post:
+            chat.generate('模拟问题', {}, {}, evidence, retrieval_stats={'missing_document_ids': []})
+        data = json.loads(post.call_args.args[1]['messages'][-1]['content'])
+        self.assertEqual(data['retrieval_coverage'], {})
+        self.assertEqual(data['question'], '模拟问题')
 
     def test_reference_only_lines_are_rejected_instead_of_treating_them_as_claim_support(self):
         self.add_document("报警核查需要查看原件。")
