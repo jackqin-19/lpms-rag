@@ -55,6 +55,10 @@ def build_context(request: AskRequest):
         context.used["self_test_status"] = facts["self_test_status"]
     if hints:
         context.context_query = request.question + "\n监测背景：" + "；".join(hints)
+    previous_questions = [item.content for item in request.history if item.role == 'user'][-2:]
+    if previous_questions:
+        context.context_query = (context.context_query or request.question) + '\n历史提问线索（不是事实）：' + '；'.join(previous_questions)[-1500:]
+        context.used['history_question_count'] = len(previous_questions)
     labels = list(dict.fromkeys(prediction.label for prediction in request.signal_facts.predictions))
     if labels:
         context.prediction_query = request.question + "\n待核实预测线索：" + "；".join(labels)

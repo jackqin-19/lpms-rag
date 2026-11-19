@@ -4,31 +4,61 @@ import time
 from rag_system.models.client import ContextBudgetExceeded
 from rag_system.retrieval.context import build_context
 import re
+from contextlib import contextmanager
 from rag_system.models.client import REFUSAL
+from rag_system.models.streaming import GenerationCancelled
+
+
+@contextmanager
+def inference_slot(lock, cancel=None):
+    if cancel is None:
+        with lock:
+            yield
+        return
+    while not lock.acquire(timeout=0.1):
+        cancel.check()
+    try:
+        cancel.check()
+        yield
+    finally:
+        lock.release()
 
 
 class QAService:
     def __init__(self, repository, retriever, client, config, model_lock):
         self.repository, self.retriever, self.client, self.config, self.model_lock = repository, retriever, client, config, model_lock
 
-    def ask(self, request):
+    def ask(self, request, on_delta=None, cancel=None, on_status=None):
         start = time.perf_counter()
         context = build_context(request)
         conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
         facts = request.signal_facts.model_dump(exclude_defaults=True)
+        options = {}
+        if request.history:options['history'] = request.history
+        if on_delta:options['on_delta'] = on_delta
+        if cancel:options['cancel'] = cancel
+        def phase(label, **extra):
+            if cancel:cancel.check()
+            if on_status:on_status({'phase':label,**extra})
         if request.generate and not request.use_knowledge:
-            with self.model_lock:
-                answer, usage = self.client.generate_chat(request.question, conditions, facts)
+            phase('waiting')
+            with inference_slot(self.model_lock,cancel):
+                phase('generating')
+                answer, usage = self.client.generate_chat(request.question, conditions, facts, **options)
+            if cancel:cancel.check()
             if not answer:raise RuntimeError("模型返回空回答")
             self.repository.audit_answer(request.question, [], "本地模型回答", [], context.used)
             return {"answer":answer,"mode":"本地模型回答","response_kind":"assistant","evidence":[],"warnings":[],"notices":[],
                 "signal_facts":facts,"retrieval_context":context.public(),
                 "validation":{"reference_ids":"not_applicable","claim_support":"not_automatically_verified"},
-                "stats":{"retrieval_skipped":True,"lexical_candidates":0,"semantic_candidates":0,"retrieved_evidence_count":0,
+                "stats":{"retrieval_skipped":True,"streaming_enabled":bool(on_delta and self.config['llm'].get('streaming',True)),"lexical_candidates":0,"semantic_candidates":0,"retrieved_evidence_count":0,
                     "generation_evidence_count":0,"elapsed_seconds":round(time.perf_counter()-start,2),"usage":usage},
                 "model":self.config["llm"]["model"]}
-        with self.model_lock:
+        phase('waiting')
+        with inference_slot(self.model_lock,cancel):
+            phase('retrieving')
             evidence, warnings, stats = self.retriever.retrieve(context)
+            phase('evidence',evidence=evidence)
             notices = stats.pop("notices", [])
 
             def warn(code, message, display="warning"):
@@ -37,6 +67,7 @@ class QAService:
             stats["retrieved_evidence_count"] = len(evidence)
             stats["generation_evidence_count"] = 0
             stats["retrieval_skipped"] = False
+            stats["streaming_enabled"] = bool(on_delta and request.generate and self.config['llm'].get('streaming',True))
             mode, usage = "缺少证据", {}
             validation = {"reference_ids": "not_applicable", "claim_support": "not_automatically_verified"}
             if not evidence:
@@ -52,11 +83,12 @@ class QAService:
                 answer = "\n\n".join(f'[{item["citation"]}] {item["content"]}' for item in evidence)
                 mode = "原文摘录"
                 if request.generate:
+                    phase('generating')
                     conditions = {**request.business_context.model_dump(exclude_defaults=True), **context.filters}
                     candidates = list(evidence)
                     while candidates:
                         try:
-                            answer, usage = self.client.generate_with_knowledge(request.question, conditions, facts, candidates, stats)
+                            answer, usage = self.client.generate_with_knowledge(request.question, conditions, facts, candidates, stats, **options)
                             dropped = len(evidence) - len(candidates)
                             if dropped:
                                 warn("context_reduced", f"上下文预算受限，本次使用{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")
@@ -67,6 +99,8 @@ class QAService:
                             if validation["reference_ids"] == "checked":
                                 warn("reference_ids_checked", "引用编号已检查；每项结论是否被原文支持仍需核对，不代表自动完成专业审查。", "detail")
                             break
+                        except GenerationCancelled:
+                            raise
                         except ContextBudgetExceeded:
                             # This exception is raised before HTTP. No oversized
                             # prompt is sent and no source text is cut mid-unit.
@@ -83,13 +117,16 @@ class QAService:
                             break
         if request.generate and not evidence:
             try:
-                with self.model_lock:
-                    generated, usage = self.client.generate_with_knowledge(request.question, conditions, facts, [], stats)
+                with inference_slot(self.model_lock,cancel):
+                    generated, usage = self.client.generate_with_knowledge(request.question, conditions, facts, [], stats, **options)
                     if generated != REFUSAL:
                         answer = generated
+            except GenerationCancelled:
+                raise
             except Exception:
                 warnings.append("模型未能组织回答，保留检索结果与资料缺口说明。")
                 notices.append({"code":"generation_fallback","message":warnings[-1],"display":"warning"})
+        if cancel:cancel.check()
         self.repository.audit_answer(request.question, evidence, mode, warnings, context.used)
         return {"answer": answer, "mode": mode, "response_kind": "assistant" if request.generate else "knowledge", "evidence": evidence, "warnings": warnings, "notices": notices,
             "signal_facts": request.signal_facts.model_dump(exclude_defaults=True),

@@ -1,6 +1,6 @@
 # RAG模块架构与升级边界
 
-依据技术要求5.2.4建设规范知识资源，服务5.2.5的知识资源接入。当前0.3按用户指定采用Django5.2＋DRF、PostgreSQL、React19.2.5＋Vite8.0.10＋Ant Design6.3.7，覆盖一回路四类设备。现有监测系统继续负责原业务入口和信号处理。
+依据技术要求5.2.4建设规范知识资源，服务5.2.5的知识资源接入。当前0.4沿用用户指定的Django5.2＋DRF、PostgreSQL、React19.2.5＋Vite8.0.10＋Ant Design6.3.7，覆盖一回路四类设备。现有监测系统继续负责原业务入口和信号处理。
 
 企业级建设目标另见 [ENTERPRISE_ARCHITECTURE.md](ENTERPRISE_ARCHITECTURE.md)，完整文件索引见 [项目文档总览](README.md)。当前文件继续作为实现基线，不随目标选型改变而伪装为已迁移。
 
@@ -11,6 +11,8 @@
 业务问答：原问题、已知条件、业务上下文、信号结果 → context → engine → 证据 → QA → 模型适配器 → 回答/回退及引用。
 
 2026-11-19按用户确认改为“查知识库”开关，默认开启。关闭时只调用本地回答模型，不查询资料、不编码问题；开启时服务先用原问题检索，再将原文、出处和资料缺口交给模型回答。是否检索由请求明确决定，不再让模型选择工具，没有前置分类器、任务拆分、问候白名单或算术工具。仅检索原文保留为辅助操作，不调用回答模型。
+
+0.4按用户范围新增持久会话、服务端历史、真实SSE和停止及前端工作区重构。Conversation/ChatTurn由Django保存；后台线程调用同一QA编排，异步StreamingHttpResponse提供增量和最终结果，取消信号贯穿排队/推理。历史提问仅补充召回，不替代当前原问题；历史回答不成为资料依据。详细边界、迁移、当前错误与验证见[0.4说明](WORKSPACE_04.md)。OCR、治理扩展和生产部署能力本轮不扩展。
 
 ## 模块边界
 
@@ -33,6 +35,7 @@
 - `knowledge_unit`：知识正文及单元元数据、位置、顺序、父单元、向量及embedding索引版本。
 - `knowledge_event`：导入、发布、撤回和问答引用记录。问答只记问题指纹、证据标识与背景字段名，不存完整信号或回答。
 - `knowledge_processingtask`与`knowledge_workerstate`：持久化任务、租约与worker心跳。worker每5秒更新心跳，任务租约2分钟，中断后最多领取两次；两次中断明确失败。
+- `knowledge_conversation`与`knowledge_chatturn`：按本地浏览器会话关联的对话、当前问题/请求、当轮回答/证据与执行状态。仅completed轮次供模型历史参考，queued/running/cancelling/cancelled/failed/interrupted分别记录。不是生产身份权限，也不是知识单元或自动知识入库。
 - Django migrations管理表结构；旧SQLite只能通过显式迁移命令读取，启动不会自动导入。
 
 状态：`draft`待核对；`published`当前可检索；`superseded`已被替代；`withdrawn`已撤回。同一资料最多一个发布版本。新草稿不影响当前发布版，发布时在事务中切换。

@@ -52,6 +52,11 @@ class SignalFacts(BusinessContext):
         return self
 
 
+class HistoryMessage(Contract):
+    role: Literal['user', 'assistant']
+    content: str = Field(min_length=1, max_length=8000)
+
+
 class AskRequest(Contract):
     question: str = Field(min_length=1, max_length=1500)
     known_conditions: KnownConditions = Field(default_factory=KnownConditions)
@@ -59,6 +64,7 @@ class AskRequest(Contract):
     signal_facts: SignalFacts = Field(default_factory=SignalFacts)
     generate: bool = True
     use_knowledge: bool = True
+    history: list[HistoryMessage] = Field(default_factory=list, max_length=12)
     knowledge_filters: 'KnowledgeFilters' = Field(default_factory=lambda: KnowledgeFilters())
 
 

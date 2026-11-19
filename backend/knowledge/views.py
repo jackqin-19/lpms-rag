@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from datetime import timedelta
 import importlib.metadata
@@ -52,7 +53,7 @@ def status(request):
         directions.append({**direction,'documents':len({d['source_id'] for d in docs}),
             'drafts':sum(d['status']=='draft' for d in docs),
             'published':len(published),'chunks':sum(d['chunks'] for d in published)})
-    return Response({**state,'process_pid':os.getpid(),'app_version':'0.3.0','database':'PostgreSQL',
+    return Response({**state,'process_pid':os.getpid(),'app_version':'0.4.0','database':'PostgreSQL',
         'database_version':pg,'vector_search':'exact_cosine_cpu','directions':directions,
         'worker':{'online':alive,'task_id':worker.task_id if alive else ''},
         'tasks':{s:ProcessingTask.objects.filter(status=s).count() for s in ('queued','running','completed','failed')},
@@ -109,6 +110,18 @@ def ask(request):
 def retrieve(request):
     contract=AskRequest.model_validate({**request.data,'generate':False})
     return Response(get_rag().qa.ask(contract))
+
+
+@api_view(['POST'])
+def model_test(request):
+    rag=get_rag();start=time.perf_counter()
+    try:
+        with rag.model_lock:
+            answer,_=rag.client.generate_chat('请仅回复：连接成功',{}, {})
+        return Response({'connected':True,'model':rag.config['llm']['model'],'reply':answer,
+            'elapsed_seconds':round(time.perf_counter()-start,2)})
+    except Exception:
+        return Response({'connected':False,'detail':'模型连接测试未完成，请核对本机模型服务和配置。'},status=503)
 
 class UploadSerializer(serializers.Serializer):
     file=serializers.FileField()

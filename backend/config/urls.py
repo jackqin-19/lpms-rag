@@ -1,5 +1,6 @@
 from django.urls import path
 from backend.knowledge import views
+from backend.knowledge import chat
 
 urlpatterns=[
  path('api/bootstrap',views.bootstrap),path('api/status',views.status),path('api/documents',views.documents),
@@ -10,4 +11,8 @@ urlpatterns=[
  path('api/ask',views.ask),path('api/retrieve',views.retrieve),path('api/ingest',views.ingest),
  path('api/publish',views.publish),path('api/withdraw',views.withdraw),path('api/reindex',views.reindex),
  path('api/tasks',views.tasks),path('api/task/<str:task_id>',views.task),
+ path('api/conversations',chat.conversations),path('api/conversations/<str:conversation_id>',chat.conversation),
+ path('api/conversations/<str:conversation_id>/turns',chat.turns),
+ path('api/turns/<str:turn_id>',chat.turn),path('api/turns/<str:turn_id>/cancel',chat.cancel_turn),
+ path('api/turns/<str:turn_id>/events',chat.turn_events),path('api/model-test',views.model_test),
 ]

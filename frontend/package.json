@@ -1,7 +1,7 @@
 {
   "name": "zhiju-knowledge-workspace",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "node -e \"console.error('本版本通过Django运行构建产物，请使用npm run build和根目录启动RAG.cmd。');process.exit(1)\"",
@@ -12,7 +12,9 @@
   "dependencies": {
     "antd": "6.3.7",
     "react": "19.2.5",
-    "react-dom": "19.2.5"
+    "react-dom": "19.2.5",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "eslint": "9.39.2",

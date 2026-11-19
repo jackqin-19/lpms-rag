@@ -11,20 +11,20 @@ createRoot(document.getElementById("root")).render(
     locale={zhCN}
     theme={{
       token: {
-        colorPrimary: "#207c72",
-        colorInfo: "#207c72",
-        colorSuccess: "#207c72",
-        colorText: "#243b47",
-        colorTextSecondary: "#78858a",
-        colorBorder: "#e0e6e1",
-        borderRadius: 8,
+        colorPrimary: "#167568",
+        colorInfo: "#167568",
+        colorSuccess: "#167568",
+        colorText: "#243447",
+        colorTextSecondary: "#69788a",
+        colorBorder: "#dfe6ec",
+        borderRadius: 6,
         fontFamily:
           '"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif',
         fontSize: 14,
-        controlHeight: 38,
+        controlHeight: 36,
       },
       components: {
-        Table: { headerBg: "#f8faf7", cellPaddingBlock: 18 },
+        Table: { headerBg: "#f8fafc", cellPaddingBlock: 14 },
         Drawer: { paddingLG: 28 },
         Button: { primaryShadow: "none" },
         Tabs: { titleFontSize: 14 },

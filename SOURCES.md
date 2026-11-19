@@ -23,6 +23,9 @@
 | React19.2.5 | https://www.npmjs.com/package/react/v/19.2.5 | MIT；实际npm注册表及package-lock固定版本 |
 | Vite8.0.10 | https://www.npmjs.com/package/vite/v/8.0.10 | MIT；按用户指定版本保留，开发工具审计告警见下文 |
 | Ant Design6.3.7 | https://www.npmjs.com/package/antd/v/6.3.7 | MIT；实际npm注册表及package-lock固定版本 |
+| react-markdown10.1.0 | https://github.com/remarkjs/react-markdown | MIT；React原生Markdown展示，未引入执行原始HTML的插件，skipHtml开启 |
+| remark-gfm4.0.1 | https://github.com/remarkjs/remark-gfm | MIT；表格/列表等GFM解析，实际版本锁在package-lock |
+| Django异步StreamingHttpResponse | https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.StreamingHttpResponse | ASGI下使用异步迭代器发送真实SSE，后台推理与页面连接分开；不是WSGI伪流式 |
 | Uvicorn | https://github.com/encode/uvicorn | BSD-3-Clause |
 | pypdf | https://github.com/py-pdf/pypdf | BSD-3-Clause；不提供 OCR |
 | python-docx | https://github.com/python-openxml/python-docx | MIT |
@@ -50,3 +53,5 @@ Python直依赖见requirements.txt，安装环境快照见requirements-lock.txt�
 本轮完整npm audit报告4项高风险开发依赖归属（Vite及传递依赖）；audit --omit=dev运行依赖告警0。Vite8.0.10按指定版本保留，项目禁用dev快捷入口且由Django提供build产物；这不等于漏洞修复。已将版本协调作为部署限制记录。官方安全入口：https://github.com/vitejs/vite/security 。
 
 新增两份英文公开原件来自DOE OSTI，仅形成待核对草稿；IAEA NP-T-1.2版权条件未满足，不收录全文。相关原始链接、适用限制与真实状态见[公开资料计划](docs/OPEN_LITERATURE_PLAN.md)。
+
+0.4新增Markdown运行依赖后，2026-11-19执行npm audit --omit=dev，报告0项运行依赖告警；不改变上述指定Vite开发依赖的版本与已知限制。Markdown不执行HTML，也不自动加载模型输出的远程图片。全部实际版本锁在package-lock，正式离线分发仍需保留实际包的许可证。

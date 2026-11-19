@@ -1,3 +1,4 @@
+import useChat from "./useChat";
 import ReviewModal from "../components/ReviewModal";
 import SourceDrawer from "../components/SourceDrawer";
 import ImportDrawer from "../components/ImportDrawer";
@@ -13,15 +14,16 @@ const Overview = React.lazy(() => import("../pages/Overview"));
 const Library = React.lazy(() => import("../pages/Library"));
 const Ask = React.lazy(() => import("../pages/Ask"));
 const Tasks = React.lazy(() => import("../pages/Tasks"));
+const Retrieval = React.lazy(() => import("../pages/Retrieval"));
 const Settings = React.lazy(() => import("../pages/Settings"));
 export default function Workspace() {
   const { message, modal } = AntApp.useApp();
   const normalizePage = () =>
-    ["overview", "ask", "library", "tasks", "settings"].includes(
+    ["overview", "ask", "library", "retrieval", "tasks", "settings"].includes(
       location.hash.slice(2),
     )
       ? location.hash.slice(2)
-      : "overview";
+      : "ask";
   const [page, setPage] = useState(normalizePage);
   const [status, setStatus] = useState(null);
   const [docs, setDocs] = useState([]);
@@ -39,18 +41,9 @@ export default function Workspace() {
   const [reviewForm] = Form.useForm();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const askSequence = useRef(0);
   const detailSequence = useRef(0);
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState(null);
-  const [asking, setAsking] = useState(false);
-  const [useKnowledge, setUseKnowledge] = useState(true);
-  const [retrievalOnly, setRetrievalOnly] = useState(false);
-  const [askDomain, setAskDomain] = useState("");
-  const [recent, setRecent] = useState([]);
-  const [context, setContext] = useState({});
-  const [facts, setFacts] = useState("");
-  const [activeCitation, setActiveCitation] = useState("");
+  const [ready, setReady] = useState(false);
+  const chat = useChat(ready);
   const [search, setSearch] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [libraryState, setLibraryState] = useState("");
@@ -74,7 +67,7 @@ export default function Workspace() {
     api("bootstrap")
       .then((b) => {
         setCsrf(b.csrf_token);
-        return load();
+        return load().then(() => setReady(true));
       })
       .catch((e) => setError(e.message));
     const f = () => setPage(normalizePage());
@@ -213,79 +206,6 @@ export default function Workspace() {
       message.error(e.message);
     }
   };
-  const ask = async (q = question, topic = askDomain, options = {}) => {
-    if (!q.trim() || asking) return;
-    const searchEnabled = options.useKnowledge ?? useKnowledge;
-    const onlyRetrieve = options.retrievalOnly === true;
-    const sequence = ++askSequence.current;
-    setAsking(true);
-    setRetrievalOnly(onlyRetrieve);
-    setUseKnowledge(onlyRetrieve || searchEnabled);
-    setQuestion(q);
-    setAskDomain(topic);
-    setAnswer(null);
-    setActiveCitation("");
-    navigate("ask");
-    try {
-      let signal = {};
-      if (facts.trim()) signal = JSON.parse(facts);
-      const data = await api("ask", {
-        question: q,
-        generate: !onlyRetrieve,
-        use_knowledge: onlyRetrieve || searchEnabled,
-        knowledge_filters: { domain: topic },
-        known_conditions: {
-          equipment: context.equipment || "",
-          condition: context.condition || "",
-        },
-        business_context: {
-          file_id: context.file_id || "",
-          channel_id: context.channel_id || "",
-          measurement_point: context.measurement_point || "",
-        },
-        signal_facts: signal,
-      });
-      if (sequence !== askSequence.current) return;
-      setAnswer(data);
-      setRecent((items) =>
-        [
-          {
-            question: q,
-            result: data,
-            domain: topic,
-            useKnowledge: onlyRetrieve || searchEnabled,
-          },
-          ...items,
-        ].slice(0, 8),
-      );
-    } catch (e) {
-      message.error(
-        e instanceof SyntaxError ? "监测结果需要有效的JSON格式" : e.message,
-      );
-    } finally {
-      if (sequence === askSequence.current) setAsking(false);
-    }
-  };
-  const focusCitation = (citation) => {
-    setActiveCitation(citation);
-    document
-      .getElementById("evidence-" + citation)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
-  const answerText = (text, allowCitations = true) =>
-    text.split(/(\[E\d+\])/g).map((part, i) =>
-      allowCitations && /^\[E\d+\]$/.test(part) ? (
-        <button
-          className="inline-citation"
-          key={i}
-          onClick={() => focusCitation(part.slice(1, -1))}
-        >
-          {part}
-        </button>
-      ) : (
-        <React.Fragment key={i}>{part.replace(/\*\*/g, "")}</React.Fragment>
-      ),
-    );
   const currentDocs = docs.filter((d) =>
     ["draft", "published"].includes(d.status),
   );
@@ -301,49 +221,45 @@ export default function Workspace() {
           .includes(search.toLowerCase())),
   );
   const pageTitles = {
-    overview: ["工作区概览", "从专业资料到有出处的回答"],
-    ask: ["专业问答", "正常交流，或开启知识库查阅专业依据"],
-    library: ["文献资源", "让每份专业资料都可管理、可追溯"],
-    tasks: ["处理任务", "资料整理与索引更新的处理记录"],
-    settings: ["系统连接", "模型与数据服务，各司其职"],
+    overview: ["工作台", "资料概况与常用操作"],
+    ask: ["智能问答", "基于公开文献的专业问答"],
+    library: ["知识文献", "检索、查看与管理公开资料"],
+    retrieval: ["检索测试", "直接检查问题与原文的匹配结果"],
+    tasks: ["处理任务", "资料解析与索引更新记录"],
+    settings: ["模型与连接", "独立配置回答模型与向量模型"],
   };
-  const evidence = answer?.evidence || [];
   return (
-    <div className="workspace">
+    <div className={"workspace shell-" + page}>
       <aside className="sidebar">
-        <a className="brand" href="#/overview" aria-label="知据工作区概览">
+        <a className="brand" href="#/ask" aria-label="知据智能问答">
           <span className="brand-logo">
             <span />
             <span />
             <span />
           </span>
           <span>
-            知据<small>KNOWLEDGE HUB</small>
+            知据<small>核电设备知识助手</small>
           </span>
         </a>
-        <div className="workspace-label">
-          <span className="workspace-dot" />
-          一回路设备知识平台<small>RESEARCH WORKSPACE</small>
-        </div>
         <div className="nav-caption">工作空间</div>
         <nav>
           {[
-            ["overview", "home", "工作区概览"],
-            ["ask", "search", "专业问答"],
-            ["library", "book", "文献资源"],
+            ["ask", "chat", "智能问答"],
+            ["overview", "home", "工作台"],
+            ["library", "book", "知识文献"],
+            ["retrieval", "search", "检索测试"],
             ["tasks", "tasks", "处理任务"],
           ].map(([key, icon, label]) => (
             <button
               key={key}
               aria-label={label}
-              title={label}
               aria-current={page === key ? "page" : undefined}
               className={page === key ? "active" : ""}
               onClick={() => navigate(key)}
             >
-              <Icon name={icon} />
+              <Icon name={icon} size={18} />
               <span>{label}</span>
-              {key === "library" && status && <em>{status.documents}</em>}
+              {key === "library" && status && <em>{status.published}</em>}
               {key === "tasks" &&
                 jobs.some((j) => ["queued", "running"].includes(j.status)) && (
                   <i className="nav-dot" />
@@ -351,8 +267,8 @@ export default function Workspace() {
             </button>
           ))}
         </nav>
-        <div className="nav-caption direction-caption">专业资料方向</div>
-        <div className="sidebar-domains">
+        <div className="sidebar-scope">
+          <span className="nav-caption">专业文献范围</span>
           {domains.map((d) => (
             <button
               key={d.key}
@@ -362,49 +278,44 @@ export default function Workspace() {
               }}
             >
               <span className={"mini-square " + d.key} />
-              {d.label}
-              <span>
-                {status?.directions.find((x) => x.key === d.key)?.documents ||
+              <span>{d.label}</span>
+              <small>
+                {status?.directions.find((x) => x.key === d.key)?.published ||
                   0}
-              </span>
+              </small>
             </button>
           ))}
         </div>
         <div className="sidebar-bottom">
           <button
             className={page === "settings" ? "active" : ""}
-            aria-label="系统连接"
-            title="系统连接"
+            aria-label="模型与连接"
             onClick={() => navigate("settings")}
           >
-            <Icon name="settings" />
-            <span>系统连接</span>
+            <Icon name="settings" size={18} />
+            <span>模型与连接</span>
           </button>
           <div className="local-status">
             <span className={status && !error ? "online-dot" : "offline-dot"} />
             <div>
-              {error
-                ? "本地服务连接中断"
-                : status
-                  ? "本地服务已连接"
-                  : "正在连接本地服务"}
-              <small>数据留在本机 · 原文可追溯</small>
+              {error ? "服务连接中断" : status ? "本地服务已连接" : "正在连接"}
+              <small>公开文献参考库 · v0.4</small>
             </div>
           </div>
         </div>
       </aside>
-      <div className="main-shell">
+      <section className="main-shell">
         <header className="topbar">
           <div className="breadcrumbs">
-            知识工作空间 <span>/</span>{" "}
-            <b>{pageTitles[page]?.[0] || "工作区概览"}</b>
+            核电设备知识平台<span>/</span>
+            <b>{pageTitles[page]?.[0]}</b>
           </div>
           <div className="topbar-right">
+            <span>{status?.llm_model || "本地模型"}</span>
             <span className="local-pill">
-              <Icon name="shield" size={14} />
-              本地工作区
+              <Icon name="shield" size={13} />
+              本地运行
             </span>
-            <span className="avatar">研</span>
           </div>
         </header>
         <main className={"page-content page-" + page}>
@@ -417,11 +328,8 @@ export default function Workspace() {
               action={
                 <Button
                   onClick={() =>
-                    api("bootstrap")
-                      .then((b) => {
-                        setCsrf(b.csrf_token);
-                        return load();
-                      })
+                    load()
+                      .then(() => setReady(true))
                       .catch((e) => setError(e.message))
                   }
                 >
@@ -430,48 +338,44 @@ export default function Workspace() {
               }
             />
           )}
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                {
-                  {
-                    overview: "WORKSPACE OVERVIEW",
-                    ask: "EVIDENCE-BASED RESEARCH",
-                    library: "DOCUMENT LIBRARY",
-                    tasks: "PROCESSING CENTER",
-                    settings: "SYSTEM CONNECTIONS",
-                  }[page]
-                }
+          {page !== "ask" && (
+            <div className="page-heading">
+              <div>
+                <h1>{pageTitles[page]?.[0]}</h1>
+                <p>{pageTitles[page]?.[1]}</p>
               </div>
-              <h1>{pageTitles[page]?.[0]}</h1>
-              <p>{pageTitles[page]?.[1]}</p>
+              <div className="page-heading-actions">
+                {page === "library" && status && (
+                  <>
+                    <Button
+                      onClick={reindex}
+                      icon={<Icon name="refresh" size={15} />}
+                    >
+                      更新索引
+                    </Button>
+                    <Button
+                      type="primary"
+                      icon={<Icon name="plus" size={15} />}
+                      onClick={() => setUploadOpen(true)}
+                    >
+                      导入资料
+                    </Button>
+                  </>
+                )}
+                {page === "overview" && (
+                  <Button type="primary" onClick={() => navigate("ask")}>
+                    开始问答 <Icon name="arrow" size={16} />
+                  </Button>
+                )}
+              </div>
             </div>
-            <div className="page-heading-actions">
-              {page === "library" ? (
-                <Button
-                  onClick={reindex}
-                  icon={<Icon name="refresh" size={16} />}
-                >
-                  更新索引
-                </Button>
-              ) : null}
-              {page !== "settings" && page !== "ask" && (
-                <Button
-                  type="primary"
-                  icon={<Icon name="plus" size={17} />}
-                  onClick={() => setUploadOpen(true)}
-                >
-                  导入专业资料
-                </Button>
-              )}
-            </div>
-          </div>
-          {!status && !error ? (
+          )}
+          {!status && !error && page !== "ask" && (
             <div className="page-loading">
               <Spin />
-              <p>正在读取工作区…</p>
+              <span>读取工作区…</span>
             </div>
-          ) : null}
+          )}
           <React.Suspense
             fallback={
               <div className="page-loading">
@@ -479,16 +383,20 @@ export default function Workspace() {
               </div>
             }
           >
+            {page === "ask" && (
+              <Ask chat={chat} status={status} openDetail={openDetail} />
+            )}
             {page === "overview" && status && (
               <Overview
                 status={status}
                 currentDocs={currentDocs}
+                jobs={jobs}
                 navigate={navigate}
                 setDomain={setDomain}
                 openDetail={openDetail}
               />
             )}
-            {page === "library" && (
+            {page === "library" && status && (
               <Library
                 domain={domain}
                 setDomain={setDomain}
@@ -507,31 +415,10 @@ export default function Workspace() {
                 setUploadOpen={setUploadOpen}
               />
             )}
-            {page === "ask" && (
-              <Ask
-                openDetail={openDetail}
-                askDomain={askDomain}
-                setAskDomain={setAskDomain}
-                question={question}
-                setQuestion={setQuestion}
-                context={context}
-                setContext={setContext}
-                facts={facts}
-                setFacts={setFacts}
-                useKnowledge={useKnowledge}
-                setUseKnowledge={setUseKnowledge}
-                retrievalOnly={retrievalOnly}
-                asking={asking}
-                ask={ask}
-                answer={answer}
-                answerText={answerText}
-                evidence={evidence}
-                activeCitation={activeCitation}
-                recent={recent}
-                setAnswer={setAnswer}
-              />
+            {page === "retrieval" && status && (
+              <Retrieval openDetail={openDetail} />
             )}
-            {page === "tasks" && (
+            {page === "tasks" && status && (
               <Tasks
                 status={status}
                 jobs={jobs}
@@ -542,14 +429,14 @@ export default function Workspace() {
             )}
             {page === "settings" && status && <Settings status={status} />}
           </React.Suspense>
-          <footer className="page-footer">
-            <span>知据 · 专业资料支撑有出处的回答</span>
-            <span>
-              公开资料参考 <i>·</i> 原件与版本可追溯
-            </span>
-          </footer>
+          {page !== "ask" && (
+            <footer className="page-footer">
+              <span>公开文献知识库 · 原件与版本可追溯</span>
+              <span>资料检索与模型回答分别保留</span>
+            </footer>
+          )}
         </main>
-      </div>
+      </section>
       <ImportDrawer
         uploadOpen={uploadOpen}
         uploading={uploading}

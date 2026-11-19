@@ -2,7 +2,7 @@
 
 下列示例全部是模拟接口数据，不代表真实设备、模型预测或工程结论。
 
-本文列当前0.3协议。DRF使用同源CSRF与仅本机访问约束；写请求先GET `/api/bootstrap`，保留会话Cookie并把返回token放入`X-CSRFToken`。这不是生产身份认证。企业级身份/项目权限、发布快照尚未实现，未定义请求字段仍拒绝。未来扩展见 [企业级目标架构](ENTERPRISE_ARCHITECTURE.md)，不得把目标模板直接当作当前请求。
+本文列当前0.4协议（保留0.3已有接口）。DRF使用同源CSRF与仅本机访问约束；写请求先GET `/api/bootstrap`，保留会话Cookie并把返回token放入`X-CSRFToken`。这不是生产身份认证。企业级身份/项目权限、发布快照尚未实现，未定义请求字段仍拒绝。未来扩展见 [企业级目标架构](ENTERPRISE_ARCHITECTURE.md)，不得把目标模板直接当作当前请求。
 
 ## 问答输入
 
@@ -80,7 +80,29 @@
 
 编号说明书的unit_metadata可含pdf_pages、source_spans和source_incomplete。source_spans的start/end为当前content中的Python字符偏移（end不包含），content_sha256对应这个范围的UTF-8文本；父段补回时同步调整偏移。clause_incomplete同时反映未补齐父段和来源边界不完整。完整页号保存在pdf_pages，pdf_page保留首个页号兼容旧客户端。
 
-## 资料生命周期
+## 0.4会话与流式接口
+
+这些接口沿用同源CSRF和仅本机访问约束。会话归属依赖当前浏览器的Django会话Cookie，不代表生产身份认证；读会话时必要会创建本地会话Cookie。
+
+| 接口 | 请求/响应 |
+|---|---|
+| GET/POST `/api/conversations` | GET返回最近100个未归档会话，`?archived=1`查归档；POST可选title，返回201与id |
+| GET/PATCH `/api/conversations/{id}` | GET含最近100轮；PATCH接受title、archived，归档可恢复，不物理删除 |
+| POST `/api/conversations/{id}/turns` | 接受AskRequest当前问题/背景/开关，禁止客户端history；返回202轮次id，服务读取最近4个completed轮次 |
+| GET `/api/turns/{id}` | 当前状态、已保存/实时部分回答和最终result |
+| GET `/api/turns/{id}/events` | 真实SSE，支持`?after=事件序号`；phase、delta、result、cancelled、error，心跳不作为内容 |
+| POST `/api/turns/{id}/cancel` | 请求停止排队/推理；cancelling转cancelled，已完成结果不改为取消 |
+| POST `/api/model-test` | 只测试服务端当前配置的回答模型，不接受任意URL或密钥参数 |
+
+phase包括waiting/retrieving/evidence/generating；delta含text。result与原问答响应结构一致，是最终权威内容；若校验失败，result可以用完整原文替换此前流式草稿。取消/失败内容不作完成回答，不进入后续模型历史。断开页面流不会自动停止后台推理，重新打开会话可读取结果；服务进程中断的旧轮次按读取时的90秒阈值标记interrupted，未实现跨进程任务恢复。
+
+模型暂不支持流式时可配置llm.streaming:false，页面等待完整回答后一次显示；仍使用会话事件连接传送phase/result，不生成假的逐字delta。stats.streaming_enabled记录本轮是否启用模型流式，不代表响应正确或GPU已立即释放。
+
+同步`/api/ask`仍返回完整JSON，新增可选history，仅允许user/assistant文本，最多12条，每条最多8000字符，视作不可信对话上下文；会话接口始终使用服务端历史而不接受这个字段。历史用户问题以context通路补充召回，当前question不替换；历史助手引用编号去除，旧回答不成为本轮知识依据。模型预算不足时移除较早历史/非必需证据，不裁断当前问题或必要依据。
+
+新增迁移`0002_local_conversations`只创建Conversation/ChatTurn及单会话活动轮次约束，无知识表迁移、不重建向量、不导入资料。历史result保存当时的证据版本，不代表当前发布/适用性状态。完整使用与边界见WORKSPACE_04.md。
+
+## 资料生命周期（原接口保留）
 
 - `POST /api/ingest`：推荐multipart的file、version和JSON字符串metadata；兼容base64、filename方式。单文件≤20MB。先留存原件并返回HTTP202与task_id（响应字段id），worker完成后产生草稿；不是同步成功/自动发布。metadata除原字段外支持domain、language、material_type、access_status。
 - `GET /api/tasks`与`GET /api/task/{id}`：真实queued/running/completed/failed状态；completed时result.id为资料版本。

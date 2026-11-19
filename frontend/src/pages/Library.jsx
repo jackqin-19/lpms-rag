@@ -24,6 +24,7 @@ export default function Library({
   const columns = [
     {
       title: "资料名称",
+      width: 420,
       key: "title",
       render: (_, d) => (
         <button className="doc-title-cell" onClick={() => openDetail(d.id)}>
@@ -40,7 +41,7 @@ export default function Library({
     {
       title: "专业方向",
       key: "domain",
-      width: 155,
+      width: 130,
       render: (_, d) => (
         <span className="domain-label">
           {domains.find((x) => x.key === d.metadata.domain)?.label || "待归类"}
@@ -50,7 +51,7 @@ export default function Library({
     {
       title: "语言 / 类型",
       key: "kind",
-      width: 145,
+      width: 125,
       render: (_, d) => (
         <span className="cell-meta">
           {langNames[d.metadata.language] || "待登记"}
@@ -155,7 +156,13 @@ export default function Library({
         columns={columns}
         dataSource={filtered}
         pagination={
-          filtered.length > 8 ? { pageSize: 8, showSizeChanger: false } : false
+          filtered.length > 12
+            ? {
+                pageSize: 12,
+                showSizeChanger: false,
+                showTotal: (total) => `共 ${total} 份资料`,
+              }
+            : false
         }
         scroll={{ x: 850 }}
         locale={{

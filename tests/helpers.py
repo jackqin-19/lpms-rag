@@ -17,10 +17,10 @@ class FakeClient:
         self.embed_calls.append(list(texts))
         return [[1.0, 0.5, 0.25] for _ in texts]
 
-    def generate_chat(self, question, conditions, facts):
+    def generate_chat(self, question, conditions, facts, **kwargs):
         return '模拟普通回答，不是工程结论。', {}
 
-    def generate_with_knowledge(self, question, conditions, facts, evidence, stats):
+    def generate_with_knowledge(self, question, conditions, facts, evidence, stats, **kwargs):
         if not evidence:
             from rag_system.models.client import REFUSAL
             return REFUSAL, {}

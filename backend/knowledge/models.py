@@ -68,3 +68,28 @@ class WorkerState(models.Model):
     name = models.CharField(primary_key=True, max_length=40)
     heartbeat = models.DateTimeField()
     task_id = models.CharField(max_length=40, blank=True)
+
+
+class Conversation(models.Model):
+    id = models.CharField(primary_key=True, max_length=40, default=new_id)
+    owner = models.CharField(max_length=40, db_index=True)
+    title = models.CharField(max_length=120, default='新对话')
+    archived = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ChatTurn(models.Model):
+    id = models.CharField(primary_key=True, max_length=40, default=new_id)
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name='turns')
+    question = models.TextField()
+    request = models.JSONField(default=dict)
+    status = models.CharField(max_length=20, default='queued')
+    answer = models.TextField(blank=True)
+    result = models.JSONField(default=dict)
+    error = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ['created_at', 'id']
+        constraints = [models.UniqueConstraint(fields=['conversation'], condition=Q(status__in=['queued','running','cancelling']), name='knowledge_one_active_chat_turn')]

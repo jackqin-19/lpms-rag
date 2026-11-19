@@ -1,75 +1,134 @@
-import React from "react";
-import { Input, Tag } from "antd";
-
+import React, { useState } from "react";
+import { Button, Alert } from "antd";
 import Icon from "../components/Icon";
-
-const { TextArea } = Input;
+import { api } from "../lib/api";
 export default function Settings({ status }) {
+  const [testing, setTesting] = useState(false),
+    [test, setTest] = useState(null);
+  const check = async () => {
+    setTesting(true);
+    try {
+      setTest(await api("model-test", {}));
+    } catch (e) {
+      setTest({ connected: false, detail: e.message });
+    } finally {
+      setTesting(false);
+    }
+  };
   return (
     <div className="settings-layout">
-      <section className="panel">
+      <section className="panel model-panel">
         <div className="section-title">
-          <h2>本地模型连接</h2>
-          <span className="local-pill">
-            <span className="online-dot" />
-            已配置
-          </span>
+          <h2>回答模型</h2>
+          <span className="neutral-tag">独立模型适配器</span>
         </div>
-        <p className="settings-intro">
-          回答模型与向量模型分别接入。后续对接自研模型时，保留资料、引用和评测协议。
-        </p>
-        <div className="connection-block">
+        <div className="model-identity">
           <span className="connection-icon">
-            <Icon name="pulse" size={24} />
+            <Icon name="chat" size={25} />
           </span>
           <div>
-            <small>回答模型</small>
             <h3>{status.llm_model}</h3>
-            <p>{status.llm_url}</p>
+            <p>OpenAI 兼容文本接口</p>
           </div>
-          <Tag>本地推理</Tag>
         </div>
-        <div className="connection-block">
-          <span className="connection-icon">
-            <Icon name="grid" size={24} />
-          </span>
+        <dl className="configuration-list">
           <div>
-            <small>文本向量模型</small>
-            <h3>{status.embedding_model}</h3>
-            <p>{status.embedding_device} · 独立于回答模型</p>
+            <dt>服务地址</dt>
+            <dd>{status.llm_url}</dd>
           </div>
-          <Tag>{status.embedded} 个已编码</Tag>
+          <div>
+            <dt>接入方式</dt>
+            <dd>文本对话 · 支持兼容服务的流式回答</dd>
+          </div>
+          <div>
+            <dt>配置来源</dt>
+            <dd>本机 config.json 的 llm 配置</dd>
+          </div>
+        </dl>
+        <div className="model-test-row">
+          <span>测试当前模型能否正常返回回答</span>
+          <Button
+            loading={testing}
+            onClick={check}
+            icon={<Icon name="pulse" size={15} />}
+          >
+            测试连接
+          </Button>
         </div>
+        {test && (
+          <Alert
+            type={test.connected ? "success" : "error"}
+            showIcon
+            title={
+              test.connected
+                ? `连接测试完成 · ${test.elapsed_seconds}s`
+                : test.detail
+            }
+            description={test.connected ? test.reply : undefined}
+          />
+        )}
         <div className="settings-note">
-          <Icon name="shield" />
+          <Icon name="link" size={18} />
           <p>
-            当前配置用于本机验证，尚未接入你们自研的10B模型或真实监测接口。接口兼容时调整回答模型地址与名称；更换向量权重需要重建索引。
+            后续接入自研模型时，修改回答模型地址与名称即可进行联调。无需工具调用能力，也不需要重新编码文献；流式接口与上下文长度需按实际服务核对。
           </p>
         </div>
       </section>
-      <section className="panel stack-panel">
+      <section className="panel model-panel">
         <div className="section-title">
-          <h2>工作区基础服务</h2>
-          <span className="subtle-label">LOCAL STACK</span>
+          <h2>向量模型</h2>
+          <span className="neutral-tag">检索专用</span>
         </div>
-        {[
-          [
-            "后端框架",
-            `Django ${status.stack.django} + DRF ${status.stack.drf}`,
-          ],
-          ["数据库", `PostgreSQL ${status.database_version}`],
-          ["前端框架", `React ${status.stack.react}`],
-          ["构建工具", `Vite ${status.stack.vite}`],
-          ["界面组件", `Ant Design ${status.stack.antd}`],
-        ].map(([name, value]) => (
-          <div className="stack-row" key={name}>
-            <span>{name}</span>
-            <strong>{value}</strong>
+        <div className="model-identity">
+          <span className="connection-icon">
+            <Icon name="grid" size={25} />
+          </span>
+          <div>
+            <h3>{status.embedding_model}</h3>
+            <p>{status.embedding_device} · 与回答模型分别配置</p>
           </div>
-        ))}
-        <p className="small-note">
-          当前向量保存在PostgreSQL中，应用执行精确余弦检索；尚未启用pgvector近似索引。生产身份、权限与部署参数需对接采购方环境。
-        </p>
+        </div>
+        <dl className="configuration-list">
+          <div>
+            <dt>已编码单元</dt>
+            <dd>{status.embedded.toLocaleString()} 个</dd>
+          </div>
+          <div>
+            <dt>索引存储</dt>
+            <dd>PostgreSQL · 精确余弦检索</dd>
+          </div>
+          <div>
+            <dt>配置来源</dt>
+            <dd>本机 config.json 的 embedding 配置</dd>
+          </div>
+        </dl>
+        <div className="settings-note">
+          <Icon name="book" size={18} />
+          <p>
+            更换回答模型保留现有索引。更换向量模型权重时，需要更新索引版本并重新编码。
+          </p>
+        </div>
+      </section>
+      <section className="panel runtime-panel">
+        <div className="section-title">
+          <h2>应用信息</h2>
+          <span>本地公开文献问答工作区</span>
+        </div>
+        <div className="runtime-grid">
+          {[
+            ["后端", `Django ${status.stack.django} + DRF ${status.stack.drf}`],
+            ["数据库", `PostgreSQL ${status.database_version}`],
+            ["前端", `React ${status.stack.react}`],
+            ["构建", `Vite ${status.stack.vite}`],
+            ["组件", `Ant Design ${status.stack.antd}`],
+            ["版本", "0.4 · 会话与流式工作区"],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <span>{k}</span>
+              <strong>{v}</strong>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   );

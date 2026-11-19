@@ -1,6 +1,36 @@
 import React from "react";
 export default function Icon({ name, size = 20, ...props }) {
   const paths = {
+    chat: (
+      <>
+        <path d="M4 4h16v12H9l-5 4Z" />
+        <path d="M8 8h8M8 12h5" />
+      </>
+    ),
+    stop: <rect x="6" y="6" width="12" height="12" rx="1" />,
+    copy: (
+      <>
+        <rect x="8" y="8" width="12" height="13" rx="2" />
+        <path d="M16 8V3H3v13h5" />
+      </>
+    ),
+    download: (
+      <>
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+      </>
+    ),
+    more: (
+      <>
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </>
+    ),
+    archive: (
+      <>
+        <path d="M4 8h16v13H4ZM3 3h18v5H3ZM9 12h6" />
+      </>
+    ),
     home: (
       <>
         <path d="m3 10 9-7 9 7v10H3Z" />

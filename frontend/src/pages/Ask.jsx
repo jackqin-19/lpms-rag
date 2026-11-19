@@ -1,427 +1,758 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  App,
   Button,
   Input,
   Select,
-  Spin,
   Switch,
   Collapse,
-  Tooltip,
+  Dropdown,
+  Spin,
   Alert,
+  Tooltip,
+  Drawer,
 } from "antd";
-import { domains, typeNames } from "../lib/catalog";
 import Icon from "../components/Icon";
+import AnswerMarkdown from "../components/AnswerMarkdown";
+import { domains } from "../lib/catalog";
 
-const { TextArea } = Input;
-export default function Ask({
-  openDetail,
-  askDomain,
-  setAskDomain,
-  question,
-  setQuestion,
-  context,
-  setContext,
-  facts,
-  setFacts,
-  useKnowledge,
-  setUseKnowledge,
-  retrievalOnly,
-  asking,
-  ask,
-  answer,
-  answerText,
-  evidence,
-  activeCitation,
-  recent,
-  setAnswer,
-}) {
-  const isGeneral = answer
-    ? answer.stats.retrieval_skipped === true
-    : !useKnowledge;
-  return (
-    <div className="ask-layout">
-      <section className="ask-main">
-        <div className="panel question-panel">
-          <div className="question-caption">
-            <span>
-              <Icon name="search" size={17} />
-              提出问题
-            </span>
-            <Select
-              aria-label="问答资料方向"
-              disabled={!useKnowledge || asking}
-              value={askDomain}
-              onChange={setAskDomain}
-              options={[
-                { value: "", label: "全部设备方向" },
-                ...domains.map((d) => ({ value: d.key, label: d.label })),
-              ]}
-            />
-          </div>
-          <TextArea
-            aria-label="问题"
-            className="question-input"
-            placeholder={
-              useKnowledge
-                ? "输入专业问题，也可以指定文献编号和说明书段号；先查资料，再组织回答。"
-                : "直接交流、计算、翻译或整理文字，本次不查询知识库。"
-            }
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            autoSize={{ minRows: 3, maxRows: 7 }}
-            maxLength={1500}
-            onPressEnter={(e) => {
-              if (e.ctrlKey || e.metaKey) {
-                e.preventDefault();
-                ask();
-              }
-            }}
-          />
-          <div className="composer-footer">
-            <label>
-              <Switch
-                aria-label="查知识库"
-                checked={useKnowledge}
-                disabled={asking}
-                onChange={setUseKnowledge}
-              />
-              查知识库
-              <span className="knowledge-switch-state">
-                {useKnowledge ? "已开启" : "已关闭"}
-              </span>
-            </label>
-            <span className="keyboard-hint">Ctrl + Enter</span>
-            <Button
-              type="primary"
-              onClick={() => ask()}
-              loading={asking}
-              icon={!asking && <Icon name="arrow" size={17} />}
-            >
-              回答
-            </Button>
-          </div>
-          <p className="knowledge-mode-hint" aria-live="polite">
-            {useKnowledge
-              ? "先检索已发布资料，再生成回答并展示出处。"
-              : "由本地模型直接回答，不查询知识库。"}
-          </p>
-          <Collapse
-            ghost
-            className="context-collapse"
-            items={[
-              {
-                key: "retrieval",
-                label: "只想看原文？",
-                children: (
-                  <div className="retrieval-only-option">
-                    <span>只检索资料，不调用回答模型。</span>
-                    <Button
-                      disabled={asking || !question.trim()}
-                      onClick={() =>
-                        ask(question, askDomain, { retrievalOnly: true })
-                      }
-                    >
-                      仅检索原文
-                    </Button>
-                  </div>
-                ),
-              },
-              {
-                key: "context",
-                label: "补充监测背景（可选）",
-                children: (
-                  <>
-                    <div className="context-fields">
-                      {[
-                        ["file_id", "当前文件"],
-                        ["channel_id", "通道"],
-                        ["measurement_point", "测点"],
-                        ["equipment", "已知设备"],
-                        ["condition", "已知工况"],
-                      ].map(([key, label]) => (
-                        <label key={key}>
-                          {label}
-                          <Input
-                            value={context[key] || ""}
-                            onChange={(e) =>
-                              setContext({ ...context, [key]: e.target.value })
-                            }
-                            placeholder="未知可留空"
-                          />
-                        </label>
-                      ))}
-                    </div>
-                    <label className="facts-label">
-                      信号分析结果（JSON，可选）
-                      <TextArea
-                        rows={3}
-                        value={facts}
-                        onChange={(e) => setFacts(e.target.value)}
-                        placeholder='{"source":"分析模块","features":[],"predictions":[]}'
-                      />
-                    </label>
-                    <p className="small-note">
-                      预测是待核实线索；原问题、计算事实与检索证据分别传入。
-                    </p>
-                  </>
-                ),
-              },
-            ]}
-          />
+const phases = {
+  waiting: "等待本地模型",
+  retrieving: "正在检索文献",
+  evidence: "已找到原文",
+  generating: "正在生成 · 引用待检查",
+};
+export default function Ask({ chat, status, openDetail }) {
+  const { message, modal } = App.useApp();
+  const [question, setQuestion] = useState("");
+  const [useKnowledge, setUseKnowledge] = useState(true);
+  const [domain, setDomain] = useState("");
+  const [search, setSearch] = useState("");
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [conversationsOpen, setConversationsOpen] = useState(false);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
+  const [background, setBackground] = useState({});
+  const [facts, setFacts] = useState("");
+  const scroll = useRef(null),
+    nearBottom = useRef(true);
+  const selected = chat.selected;
+  const evidence = selected?.result?.evidence || selected?.draftEvidence || [];
+  const isGeneral = selected ? selected.use_knowledge === false : !useKnowledge;
+  useEffect(() => {
+    if (!scroll.current) return;
+    if (!chat.turns.length) scroll.current.scrollTop = 0;
+    else if (nearBottom.current)
+      scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [chat.turns]);
+  useEffect(() => {
+    const last = chat.turns.at(-1);
+    if (last) {
+      setUseKnowledge(last.use_knowledge !== false);
+      setDomain(last.knowledge_filters?.domain || "");
+    }
+    nearBottom.current = true;
+  }, [chat.current?.id]);
+  useEffect(() => {
+    if (chat.citation)
+      document
+        .getElementById(
+          (sourcesOpen ? "drawer-source-" : "source-") + chat.citation,
+        )
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [chat.citation, selected?.id, sourcesOpen]);
+  const send = async (q = question, options = {}) => {
+    let signal = {};
+    try {
+      if (facts.trim()) signal = JSON.parse(facts);
+    } catch {
+      message.error("监测背景格式不正确，请检查后再发送");
+      return;
+    }
+    const success = await chat.send(q, {
+      use_knowledge: options.useKnowledge ?? useKnowledge,
+      generate: options.generate !== false,
+      knowledge_filters: { domain },
+      known_conditions: {
+        equipment: background.equipment || "",
+        condition: background.condition || "",
+      },
+      business_context: {
+        file_id: background.file_id || "",
+        channel_id: background.channel_id || "",
+        measurement_point: background.measurement_point || "",
+      },
+      signal_facts: signal,
+    });
+    if (success) {
+      setQuestion("");
+      nearBottom.current = true;
+    }
+  };
+  const rename = (row) => {
+    let value = row.title;
+    modal.confirm({
+      title: "重命名对话",
+      content: (
+        <Input
+          aria-label="对话名称"
+          defaultValue={value}
+          maxLength={120}
+          onChange={(e) => {
+            value = e.target.value;
+          }}
+        />
+      ),
+      okText: "保存",
+      cancelText: "取消",
+      onOk: () => chat.edit(row.id, { title: value.trim() || row.title }),
+    });
+  };
+  const copy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      message.success("已复制");
+    } catch {
+      message.error("复制未完成，请手动选择文字");
+    }
+  };
+  const exportChat = () => {
+    const text = chat.turns
+      .map(
+        (t) =>
+          `## 问题\n\n${t.question}\n\n## 回答${t.status === "completed" ? "" : "（未完成）"}\n\n${t.answer}\n\n` +
+          (t.result?.evidence || [])
+            .map(
+              (e) =>
+                `[${e.citation}] ${e.title} · ${e.version} · ${e.location}\n\n${e.content}`,
+            )
+            .join("\n\n"),
+      )
+      .join("\n\n---\n\n");
+    const url = URL.createObjectURL(
+      new Blob([text], { type: "text/markdown;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = (chat.current?.title || "对话") + ".md";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  const sourcePanel = (prefix = "") => (
+    <>
+      <div className="source-panel-head">
+        <div>
+          <Icon name="book" size={17} />
+          <strong>引用与原文</strong>
+          <span className="count-badge">{evidence.length}</span>
         </div>
-        {!answer && !asking && (
-          <div className="ask-start">
-            <div className="ask-start-mark">
-              <Icon name="book" size={32} />
-            </div>
-            <h2>是否查资料，由你决定</h2>
-            <p>日常交流可以关闭知识库；查询专业依据时，开启后先检索再回答。</p>
-            <div className="example-grid">
-              {[
-                ["直接计算 · 不查资料", "17乘以23等于多少？", false],
-                [
-                  "文献事实 · 查知识库",
-                  "CN107544337B提到了哪些触发信号类别？",
-                  true,
-                ],
-                [
-                  "精确定位 · 查知识库",
-                  "请摘录CN107544337B说明书[0047]。",
-                  true,
-                ],
-              ].map(([label, q, searchEnabled]) => (
-                <button
-                  key={label}
-                  onClick={() => ask(q, "", { useKnowledge: searchEnabled })}
-                >
-                  <span>{label}</span>
-                  <p>{q}</p>
-                  <Icon name="arrow" size={16} />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {asking && (
-          <div className="panel answer-loading">
-            <Spin />
-            <h3>正在处理问题</h3>
-            <p>
-              {retrievalOnly
-                ? "正在检索已发布资料与完整段落…"
-                : useKnowledge
-                  ? "正在检索资料并组织带出处的回答…"
-                  : "本地模型正在组织回答，本次不查询知识库…"}
-            </p>
-          </div>
-        )}
-        {answer && (
-          <section className="panel answer-panel">
-            <div className="answer-head">
-              <span className="answer-brand">
-                <span className="brand-logo small">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                知据回答
-                <span className="answer-retrieval-badge">
-                  {isGeneral
-                    ? "未查知识库"
-                    : answer.response_kind === "knowledge"
-                      ? "仅检索原文"
-                      : "已查知识库"}
-                </span>
-              </span>
-              <span className="answer-mode">
-                {answer.mode}
-                <i>·</i>
-                {answer.response_kind === "conversation"
-                  ? "即时回复"
-                  : `${answer.stats.elapsed_seconds}s`}
-              </span>
-            </div>
-            <div className="answered-question">
-              {answer.retrieval_context.question}
-              {!isGeneral && (
-                <span>
-                  本次范围：
-                  {domains.find(
-                    (d) =>
-                      d.key ===
-                      answer.retrieval_context.knowledge_filters?.domain,
-                  )?.label || "全部设备方向"}
-                </span>
-              )}
-            </div>
-            <div className="answer-body">
-              {answerText(answer.answer, !isGeneral)}
-            </div>
-            {(answer.notices || [])
-              .filter((n) => n.display === "warning")
-              .map((n, i) => (
-                <Alert key={i} type="warning" title={n.message} showIcon />
-              ))}
-            {(answer.notices || []).some(
-              (n) => n.code === "applicability_unknown",
-            ) && (
-              <div className="answer-scope">
-                <Icon name="shield" size={15} />
-                公开参考资料的工程适用性尚未确认，请对照原件和实际工况核查。
-              </div>
-            )}
-            {!isGeneral && (
-              <Collapse
-                ghost
-                items={[
-                  {
-                    key: "details",
-                    label: "检索与核对详情",
-                    children: (
-                      <>
-                        <ul className="warning-list">
-                          {answer.warnings.map((w, i) => (
-                            <li key={i}>{w}</li>
-                          ))}
-                        </ul>
-                        <div className="trace-grid">
-                          <span>
-                            本次使用证据<b>{evidence.length} 段</b>
-                          </span>
-                          <span>
-                            关键词候选<b>{answer.stats.lexical_candidates}</b>
-                          </span>
-                          <span>
-                            语义候选<b>{answer.stats.semantic_candidates}</b>
-                          </span>
-                        </div>
-                        <h4>使用的监测背景</h4>
-                        <pre>
-                          {JSON.stringify(answer.retrieval_context, null, 2)}
-                        </pre>
-                        <p className="small-note">
-                          引用编号检查不能替代逐条结论和原文的专业核对。
-                        </p>
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            )}
-          </section>
-        )}
-        {recent.length > 0 && (
-          <section className="recent-questions">
-            <h3>本次提问记录</h3>
-            {recent.map((r, i) => (
-              <button
-                key={i}
-                disabled={asking}
-                onClick={() => {
-                  setQuestion(r.question);
-                  setAnswer(r.result);
-                  setAskDomain(r.domain);
-                  setUseKnowledge(
-                    r.useKnowledge ?? !r.result.stats.retrieval_skipped,
-                  );
-                }}
-              >
-                <Icon name="clock" size={15} />
-                <span>{r.question}</span>
-                <Icon name="chevron" size={14} />
-              </button>
-            ))}
-            <p>提问记录仅保留在当前页面会话，不自动组成多轮上下文。</p>
-          </section>
-        )}
-      </section>
-      <aside className="evidence-sidebar">
-        <div className="evidence-sidebar-title">
-          <div>
-            <span className="eyebrow">
-              {isGeneral ? "LOCAL ASSISTANT" : "ORIGINAL EVIDENCE"}
-            </span>
-            <h2>{isGeneral ? "本地模型回答" : "原文证据"}</h2>
-          </div>
-          {!isGeneral && (
-            <span className="evidence-count">{evidence.length}</span>
-          )}
+        <span>{selected ? "所选回答" : "当前对话"}</span>
+      </div>
+      {selected?.result?.mode === "原文摘录" && (
+        <div className="evidence-note warning">
+          本次保留原文摘录，请直接核对资料。
         </div>
-        {!evidence.length ? (
-          <div className="evidence-placeholder">
-            <Icon name="file" size={34} />
-            <h3>
-              {isGeneral
-                ? answer
-                  ? "本次未调用知识库"
-                  : "知识库已关闭"
-                : answer
-                  ? "本次没有可用原文"
-                  : "每条引用，都有出处"}
-            </h3>
-            <p>
-              {isGeneral
-                ? "关闭时由本地模型直接回答。需要原文依据时，开启“查知识库”后提问。"
-                : answer
-                  ? "请补充对应资料或核对指定版本、段号及设备方向。"
-                  : "回答生成后，在这里核对资料版本、原文片段与页码。"}
-            </p>
-            {isGeneral ? (
-              <div>
-                <span>松脱部件</span>
-                <span>主泵</span>
-                <span>阀门</span>
-                <span>其他关键设备</span>
-              </div>
-            ) : (
-              <div>
-                <span>资料版本</span>
-                <span>PDF页码</span>
-                <span>说明书段号</span>
-              </div>
-            )}
+      )}
+      {evidence.length ? (
+        <div className="source-scroll">
+          <div className="evidence-note">
+            公开参考资料 · 工程适用性需结合实际条件核对
           </div>
-        ) : (
-          evidence.map((e) => (
+          {evidence.map((e) => (
             <article
-              id={"evidence-" + e.citation}
+              id={prefix + "source-" + e.citation}
               key={e.citation}
               className={
-                "evidence-card " +
-                (activeCitation === e.citation ? "focused" : "")
+                "source-passage " +
+                (chat.citation === e.citation ? "selected" : "")
               }
             >
-              <div className="evidence-card-top">
-                <span className="citation-tag">{e.citation}</span>
-                <span>
-                  {typeNames[e.source_metadata.material_type] ||
-                    "研究文献 / 专利"}
-                </span>
-                {e.selection_required && (
-                  <Tooltip title="问题明确要求的资料或段落">
-                    <span className="required-dot" />
-                  </Tooltip>
-                )}
+              <div className="source-passage-label">
+                <span>{e.citation}</span>
+                <small>{e.version}</small>
               </div>
-              <h3>{e.title}</h3>
-              <div className="evidence-location">{e.location}</div>
-              <blockquote>{e.content}</blockquote>
-              <div className="evidence-actions">
-                <button onClick={() => openDetail(e.doc_id)}>
-                  查看该版本原文 <Icon name="arrow" size={13} />
-                </button>
+              <button
+                className="source-title"
+                onClick={() => openDetail(e.doc_id)}
+              >
+                {e.title}
+                <Icon name="arrow" size={14} />
+              </button>
+              <div className="source-location">{e.location}</div>
+              <p>{e.content}</p>
+              <div className="source-actions">
+                <button onClick={() => openDetail(e.doc_id)}>查看资料</button>
                 <a
                   href={"/api/original/" + e.doc_id}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  原件 <Icon name="link" size={13} />
+                  打开原件 <Icon name="link" size={12} />
                 </a>
               </div>
             </article>
-          ))
+          ))}
+        </div>
+      ) : (
+        <div className="evidence-empty">
+          <Icon name="book" size={28} />
+          <h3>
+            {isGeneral
+              ? "本轮未查知识库"
+              : selected
+                ? ["queued", "running", "cancelling"].includes(selected.status)
+                  ? "正在查找资料依据"
+                  : "未找到可用原文"
+                : "回答的依据，随时可查"}
+          </h3>
+          <p>
+            {isGeneral
+              ? "本地模型直接回答，未使用文献依据。"
+              : "开启知识库提问后，在这里查看对应资料、版本和原文位置。"}
+          </p>
+        </div>
+      )}
+      {selected?.result?.stats && !isGeneral && (
+        <Collapse
+          ghost
+          className="retrieval-inspector"
+          items={[
+            {
+              key: "details",
+              label: "检索与核对详情",
+              children: (
+                <>
+                  <div className="inspect-metrics">
+                    <span>
+                      关键词候选{" "}
+                      <b>{selected.result.stats.lexical_candidates || 0}</b>
+                    </span>
+                    <span>
+                      语义候选{" "}
+                      <b>{selected.result.stats.semantic_candidates || 0}</b>
+                    </span>
+                    <span>
+                      采用证据 <b>{evidence.length}</b>
+                    </span>
+                  </div>
+                  {(selected.result.notices || []).map((n, i) => (
+                    <p key={i}>{n.message}</p>
+                  ))}
+                  <p>
+                    引用编号和文字检查不能证明每项解释正确，请回到原文核对。
+                  </p>
+                </>
+              ),
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+  const conversationRail = (
+    <aside className="conversation-rail">
+      <div className="conversation-rail-head">
+        <h2>对话</h2>
+        <Tooltip title={chat.archived ? "查看最近对话" : "查看已归档对话"}>
+          <button
+            aria-label="切换归档列表"
+            disabled={!chat.ready || chat.busy}
+            className={chat.archived ? "is-active" : ""}
+            onClick={() => chat.showArchive(!chat.archived)}
+          >
+            <Icon name="archive" size={17} />
+          </button>
+        </Tooltip>
+      </div>
+      <Button
+        className="new-chat"
+        icon={<Icon name="plus" size={16} />}
+        disabled={!chat.ready || chat.sending}
+        onClick={() => {
+          chat.fresh();
+          setQuestion("");
+        }}
+      >
+        新建对话
+      </Button>
+      <Input
+        aria-label="搜索对话"
+        placeholder="搜索对话"
+        prefix={<Icon name="search" size={14} />}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        allowClear
+      />
+      <div className="conversation-list">
+        <div className="list-caption">
+          {chat.archived ? "已归档" : "最近对话"}
+        </div>
+        {chat.conversations
+          .filter((r) => r.title.toLowerCase().includes(search.toLowerCase()))
+          .map((r) => (
+            <div
+              key={r.id}
+              className={
+                "conversation-item " +
+                (r.id === chat.current?.id ? "active" : "")
+              }
+            >
+              <button
+                disabled={chat.sending}
+                onClick={() => {
+                  chat.open(r.id);
+                  setConversationsOpen(false);
+                }}
+              >
+                <Icon name="chat" size={16} />
+                <span>
+                  {r.title}
+                  <small>{r.turn_count} 轮对话</small>
+                </span>
+              </button>
+              <Dropdown
+                trigger={["click"]}
+                menu={{
+                  items: [
+                    {
+                      key: "rename",
+                      label: "重命名",
+                      onClick: () => rename(r),
+                    },
+                    {
+                      key: "archive",
+                      label: r.archived ? "恢复对话" : "归档对话",
+                      disabled: r.id === chat.current?.id && chat.busy,
+                      onClick: () => chat.edit(r.id, { archived: !r.archived }),
+                    },
+                  ],
+                }}
+              >
+                <button
+                  className="conversation-more"
+                  aria-label={"管理对话 " + r.title}
+                >
+                  <Icon name="more" size={16} />
+                </button>
+              </Dropdown>
+            </div>
+          ))}
+        {!chat.conversations.length && (
+          <p className="list-empty">
+            {chat.archived ? "暂无归档对话" : "开始提问后，会话将自动保存。"}
+          </p>
         )}
-      </aside>
+      </div>
+      <div className="conversation-privacy">
+        <Icon name="shield" size={14} />
+        <span>
+          对话保存在本机
+          <br />
+          刷新后可继续查看
+        </span>
+      </div>
+    </aside>
+  );
+  return (
+    <div className="chat-workspace">
+      {conversationRail}
+      <section className="conversation-main">
+        <div className="conversation-header">
+          <div>
+            <strong>{chat.current?.title || "新对话"}</strong>
+            <span>
+              {status?.llm_model || "本地模型"} <i />{" "}
+              {useKnowledge ? "知识库问答" : "普通对话"}
+            </span>
+          </div>
+          <div className="button-row">
+            <Button
+              className="history-toggle"
+              onClick={() => setConversationsOpen(true)}
+            >
+              对话
+            </Button>
+            <Tooltip title="导出对话与引用">
+              <Button
+                type="text"
+                disabled={!chat.turns.length}
+                aria-label="导出对话"
+                icon={<Icon name="download" size={17} />}
+                onClick={exportChat}
+              />
+            </Tooltip>
+            <Button
+              className="sources-toggle"
+              onClick={() => setSourcesOpen(true)}
+              icon={<Icon name="book" size={15} />}
+            >
+              引用 {evidence.length}
+            </Button>
+          </div>
+        </div>
+        {chat.error && (
+          <Alert
+            type="error"
+            showIcon
+            title={chat.error}
+            closable
+            onClose={() => chat.setError("")}
+          />
+        )}
+        <div
+          className="message-scroll"
+          ref={scroll}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            nearBottom.current =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+          }}
+        >
+          {!chat.ready || chat.loading ? (
+            <div className="chat-loading">
+              <Spin />
+              <span>读取对话记录…</span>
+            </div>
+          ) : !chat.turns.length ? (
+            <div className="chat-welcome">
+              <div className="welcome-symbol">
+                <Icon name="book" size={29} />
+              </div>
+              <span className="eyebrow">专业文献 · 原文可溯</span>
+              <h2>核电设备知识助手</h2>
+              <p>
+                围绕公开文献提问，查阅专业方法与研究依据。
+                <br />
+                也可以关闭知识库，与本地模型自由交流。
+              </p>
+              <div className="chat-examples">
+                {[
+                  ["信号分类", "CN107544337B提到了哪些触发信号类别？", true],
+                  [
+                    "工况与报警",
+                    "CN113447977A在满足和不满足预设工况条件时，分别按什么条件报警？",
+                    true,
+                  ],
+                  ["原文定位", "请解释CN107544337B说明书[0047]。", true],
+                  ["普通对话", "请将“主泵振动监测”翻译成英文。", false],
+                ].map(([label, q, kb]) => (
+                  <button
+                    disabled={chat.busy}
+                    key={label}
+                    onClick={() => {
+                      setUseKnowledge(kb);
+                      send(q, { useKnowledge: kb });
+                    }}
+                  >
+                    <span>
+                      {label}
+                      <Icon name="arrow" size={14} />
+                    </span>
+                    <p>{q}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            chat.turns.map((t, i) => (
+              <div className="chat-exchange" key={t.id}>
+                <div className="user-message">
+                  <span className="message-avatar user">你</span>
+                  <div>
+                    <div className="message-label">
+                      用户 <span>第 {i + 1} 轮</span>
+                    </div>
+                    <p>{t.question}</p>
+                  </div>
+                </div>
+                <article
+                  className={
+                    "assistant-message " +
+                    (selected?.id === t.id ? "inspecting" : "")
+                  }
+                >
+                  <span className="message-avatar assistant">
+                    <Icon name="book" size={17} />
+                  </span>
+                  <div className="message-content">
+                    <div className="message-label">
+                      知据{" "}
+                      <span>
+                        {t.use_knowledge
+                          ? t.generate === false
+                            ? "仅检索原文"
+                            : "已开启知识库"
+                          : "未查知识库"}
+                      </span>
+                    </div>
+                    {t.answer ? (
+                      <AnswerMarkdown
+                        text={t.answer}
+                        evidence={
+                          t.status === "completed"
+                            ? t.result?.evidence || []
+                            : []
+                        }
+                        onCitation={(ref) => {
+                          chat.select(t.id, ref);
+                          if (window.matchMedia("(max-width: 1100px)").matches)
+                            setSourcesOpen(true);
+                        }}
+                      />
+                    ) : (
+                      <div className="thinking-dots">
+                        <i />
+                        <i />
+                        <i />
+                        <span>{phases[t.phase] || "正在处理"}</span>
+                      </div>
+                    )}
+                    {t.answer &&
+                      ["queued", "running", "cancelling"].includes(
+                        t.status,
+                      ) && (
+                        <div className="stream-status">
+                          <i />
+                          {t.status === "cancelling"
+                            ? "正在停止生成…"
+                            : phases[t.phase] || "正在生成 · 引用待检查"}
+                        </div>
+                      )}
+                    {["failed", "cancelled", "interrupted"].includes(
+                      t.status,
+                    ) && (
+                      <div className="turn-notice">
+                        {t.error || "本轮未完成"}
+                        <button onClick={() => setQuestion(t.question)}>
+                          重新提问
+                        </button>
+                      </div>
+                    )}
+                    {t.status === "completed" && (
+                      <>
+                        {(t.result?.notices || [])
+                          .filter((n) => n.display === "warning")
+                          .map((n, k) => (
+                            <div className="turn-notice warning" key={k}>
+                              {n.message}
+                            </div>
+                          ))}
+                        <div className="message-actions">
+                          <Tooltip title="复制回答">
+                            <button
+                              aria-label="复制回答"
+                              onClick={() => copy(t.answer)}
+                            >
+                              <Icon name="copy" size={14} />
+                            </button>
+                          </Tooltip>
+                          <button
+                            onClick={() => {
+                              chat.select(t.id);
+                              if (
+                                window.matchMedia("(max-width: 1100px)").matches
+                              )
+                                setSourcesOpen(true);
+                            }}
+                          >
+                            <Icon name="book" size={14} />
+                            {t.result?.evidence?.length || 0} 段原文
+                          </button>
+                          <span>
+                            {t.result?.stats?.elapsed_seconds}s ·{" "}
+                            {t.result?.mode}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </article>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="chat-composer">
+          {chat.current?.archived ? (
+            <div className="archived-notice">
+              此对话已归档。
+              <Button
+                onClick={() => chat.edit(chat.current.id, { archived: false })}
+              >
+                恢复对话
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="composer-input">
+                <Input.TextArea
+                  aria-label="问题"
+                  placeholder={
+                    useKnowledge
+                      ? "输入问题，基于公开文献查找依据…"
+                      : "与本地模型交流、计算或整理文字…"
+                  }
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  autoSize={{ minRows: 2, maxRows: 5 }}
+                  maxLength={1500}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                <div className="composer-controls">
+                  <div className="composer-options">
+                    <label>
+                      <Switch
+                        aria-label="查知识库"
+                        size="small"
+                        checked={useKnowledge}
+                        disabled={!chat.ready || chat.busy}
+                        onChange={setUseKnowledge}
+                      />
+                      查知识库
+                    </label>
+                    <Select
+                      aria-label="问答资料方向"
+                      value={domain}
+                      disabled={!chat.ready || !useKnowledge || chat.busy}
+                      onChange={setDomain}
+                      options={[
+                        { value: "", label: "全部设备方向" },
+                        ...domains.map((d) => ({
+                          value: d.key,
+                          label: d.label,
+                        })),
+                      ]}
+                    />
+                    <Tooltip title="补充已知设备、工况或监测结果">
+                      <button
+                        className="context-button"
+                        aria-label="补充监测背景"
+                        onClick={() => setBackgroundOpen(true)}
+                      >
+                        <Icon name="settings" size={16} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                  {chat.busy ? (
+                    <Button
+                      className="stop-button"
+                      onClick={chat.stop}
+                      icon={<Icon name="stop" size={15} />}
+                    >
+                      停止生成
+                    </Button>
+                  ) : (
+                    <Button
+                      type="primary"
+                      disabled={!chat.ready || chat.loading || !question.trim()}
+                      onClick={() => send()}
+                      icon={<Icon name="arrow" size={17} />}
+                    >
+                      发送
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="composer-footnote">
+                <span>
+                  {useKnowledge
+                    ? "基于资料回答，引用可回查原文"
+                    : "普通对话，不查询知识库"}
+                </span>
+                <button
+                  disabled={
+                    !chat.ready || chat.loading || !question.trim() || chat.busy
+                  }
+                  onClick={() => {
+                    setUseKnowledge(true);
+                    send(question, { useKnowledge: true, generate: false });
+                  }}
+                >
+                  仅检索原文
+                </button>
+                <span>Enter 发送</span>
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+      <aside className="chat-evidence-panel">{sourcePanel()}</aside>
+      <Drawer
+        className="mobile-sources"
+        title="引用与原文"
+        open={sourcesOpen}
+        onClose={() => setSourcesOpen(false)}
+        width={460}
+      >
+        {sourcePanel("drawer-")}
+      </Drawer>
+      <Drawer
+        className="mobile-conversations"
+        title="对话记录"
+        open={conversationsOpen}
+        onClose={() => setConversationsOpen(false)}
+        width={260}
+      >
+        {conversationRail}
+      </Drawer>
+      <Drawer
+        title="补充监测背景"
+        open={backgroundOpen}
+        onClose={() => setBackgroundOpen(false)}
+        width={480}
+      >
+        <p className="drawer-intro">
+          仅填写已知信息。预测作为检索线索，不代表已确认故障。
+        </p>
+        <div className="context-fields">
+          {[
+            ["equipment", "已知设备"],
+            ["condition", "已知工况"],
+            ["file_id", "文件标识"],
+            ["channel_id", "通道"],
+            ["measurement_point", "测点"],
+          ].map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <Input
+                value={background[key] || ""}
+                onChange={(e) =>
+                  setBackground({ ...background, [key]: e.target.value })
+                }
+                placeholder="未知可留空"
+              />
+            </label>
+          ))}
+        </div>
+        <Collapse
+          ghost
+          items={[
+            {
+              key: "facts",
+              label: "结构化信号结果（可选）",
+              children: (
+                <Input.TextArea
+                  aria-label="信号结果"
+                  rows={7}
+                  value={facts}
+                  onChange={(e) => setFacts(e.target.value)}
+                  placeholder='{"source":"分析模块","features":[],"predictions":[]}'
+                />
+              ),
+            },
+          ]}
+        />
+        <Button type="primary" onClick={() => setBackgroundOpen(false)}>
+          完成
+        </Button>
+      </Drawer>
     </div>
   );
 }
