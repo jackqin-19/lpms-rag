@@ -99,7 +99,7 @@ class SelectionTests(RagTestCase):
 
     def test_partial_missing_comparison_returns_available_originals_without_generation(self):
         self.add_document("报警核查模拟条款。", version=CODE)
-        result = self.rag.ask(CODE + "与CN999999999A的报警核查有何区别？")
+        result = self.rag.ask(CODE + "与CN999999999A的报警核查有何区别？", generate=False)
         self.assertTrue(result["evidence"])
         self.assertEqual(result["mode"], "原文摘录")
         self.assertEqual(self.client.generate_calls, [])

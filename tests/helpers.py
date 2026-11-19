@@ -17,6 +17,16 @@ class FakeClient:
         self.embed_calls.append(list(texts))
         return [[1.0, 0.5, 0.25] for _ in texts]
 
+    def begin_assistant(self, question, conditions, facts):
+        return {'role':'assistant','content':'','tool_calls':[{'id':'test-search','type':'function',
+            'function':{'name':'search_knowledge','arguments':'{}'}}]}, {}
+
+    def finish_assistant(self, question, conditions, facts, evidence, first_message, stats):
+        if not evidence:
+            from rag_system.models.client import REFUSAL
+            return REFUSAL, {}
+        return self.generate(question,conditions,facts,evidence)
+
     def generate(self, question, conditions, facts, evidence):
         self.generate_calls.append((question, conditions, facts, evidence))
         return "模拟回答，不是工程结论。[E1]", {"total_tokens": 20}

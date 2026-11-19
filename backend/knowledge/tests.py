@@ -91,20 +91,15 @@ class WorkspaceApiTests(TransactionTestCase):
         self.assertEqual(self.post('ask',{'question':'模拟问题','invented_field':True}).status_code,400)
         self.assertEqual(self.post('ask',{'question':'模拟问题','knowledge_filters':{'domain':'invented'}}).status_code,400)
         self.assertEqual(self.client.get('/api/document/not-a-source').status_code,404)
-    def test_courtesy_and_help_have_no_fake_evidence_or_model_call(self):
-        with patch.object(self.rag.retriever,'retrieve',side_effect=AssertionError('不应检索')):
-            for endpoint in ('ask','retrieve'):
-                for question in ('你好','谢谢','你能做什么？'):
-                    with self.subTest(endpoint=endpoint,question=question):
-                        response=self.post(endpoint,{'question':question})
-                        self.assertEqual(response.status_code,200)
-                        self.assertEqual(response.data['response_kind'],'conversation')
-                        self.assertEqual(response.data['evidence'],[])
-                        self.assertEqual(response.data['notices'],[])
-                        self.assertTrue(response.data['stats']['retrieval_skipped'])
-                        self.assertIsNone(response.data['model'])
-        self.assertEqual(self.rag.client.embed_calls,[])
-        self.assertEqual(self.rag.client.generate_calls,[])
+    def test_normal_assistant_answer_does_not_search_or_require_citations(self):
+        with patch.object(self.rag.client,'begin_assistant',return_value=({'role':'assistant','content':'模型直接回答'},{})), \
+             patch.object(self.rag.retriever,'retrieve',side_effect=AssertionError('不应检索')):
+            response=self.post('ask',{'question':'普通输入'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data['answer'],'模型直接回答')
+        self.assertEqual(response.data['evidence'],[])
+        self.assertTrue(response.data['stats']['retrieval_skipped'])
+        self.assertEqual(response.data['notices'],[])
     def test_vector_storage_and_model_version_survive_postgres_roundtrip(self):
         row=self.add_doc();self.assertEqual(self.rag.reindex()['indexed'],1)
         unit=Unit.objects.get(revision_id=row['id']);self.assertEqual(unit.vector,[1.0,0.5,0.25])

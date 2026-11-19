@@ -49,7 +49,7 @@ class ScopeTests(RagTestCase):
     def test_missing_shared_locator_in_one_source_prevents_a_complete_comparison(self):
         self.add_clauses([("[0001]", "第一份模拟原文。")])
         self.add_clauses([("[0002]", "第二份其他段落。")], code=A)
-        result = self.rag.ask(B + "和" + A + "的[0001]有何区别？")
+        result = self.rag.ask(B + "和" + A + "的[0001]有何区别？", generate=False)
         self.assertEqual(result["mode"], "原文摘录")
         self.assertEqual(result["stats"]["missing_source_locators"], [{"document": A, "clause": "[0001]"}])
         self.assertFalse(self.client.generate_calls)
@@ -70,7 +70,7 @@ class ScopeTests(RagTestCase):
 
     def test_missing_clause_never_uses_another_clause(self):
         self.add_clauses([("[0001]", "模拟原文。")])
-        result = self.rag.ask(B + "[9999]讲什么？")
+        result = self.rag.ask(B + "[9999]讲什么？", generate=False)
         self.assertFalse(result["evidence"])
         self.assertEqual(self.client.generate_calls, [])
         self.assertEqual(result["stats"]["missing_source_locators"], [{"document": B, "clause": "[9999]"}])
@@ -91,7 +91,7 @@ class ScopeTests(RagTestCase):
 
     def test_partly_missing_clauses_return_only_available_originals(self):
         self.add_clauses([("[0001]", "模拟原文。")])
-        result = self.rag.ask(B + "[0001]与[9999]有什么区别？")
+        result = self.rag.ask(B + "[0001]与[9999]有什么区别？", generate=False)
         self.assertEqual(result["mode"], "原文摘录")
         self.assertEqual(len(result["evidence"]), 1)
         self.assertFalse(self.client.generate_calls)
@@ -103,7 +103,7 @@ class ScopeTests(RagTestCase):
 
     def test_top_k_limit_is_explicit_and_prevents_a_complete_model_answer(self):
         self.add_clauses([(f"[{i:04d}]", f"第{i}个模拟条款。") for i in range(1, 5)])
-        result = self.rag.ask(B + "请摘录[0001]–[0004]")
+        result = self.rag.ask(B + "请摘录[0001]–[0004]", generate=False)
         self.assertEqual(result["mode"], "原文摘录")
         self.assertEqual(result["stats"]["uncovered_source_locators"], [{"document": B, "clause": "[0004]"}])
         self.assertFalse(self.client.generate_calls)
@@ -127,7 +127,7 @@ class ScopeTests(RagTestCase):
 
     def test_incomplete_parent_does_not_count_as_complete_locator_coverage(self):
         self.add_clauses([("[0001]", "模拟长原文。"*100), ("[0001]", "模拟续文。"*100)])
-        result = self.rag.ask(B + "请解释[0001]")
+        result = self.rag.ask(B + "请解释[0001]", generate=False)
         self.assertEqual(result["mode"], "原文摘录")
         self.assertTrue(result["stats"]["uncovered_source_locators"])
         self.assertFalse(self.client.generate_calls)

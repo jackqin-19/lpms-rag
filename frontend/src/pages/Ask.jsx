@@ -34,7 +34,7 @@ export default function Ask({
   recent,
   setAnswer,
 }) {
-  const isConversation = answer?.response_kind === "conversation";
+  const isGeneral = answer?.stats.retrieval_skipped === true;
   return (
     <div className="ask-layout">
       <section className="ask-main">
@@ -42,7 +42,7 @@ export default function Ask({
           <div className="question-caption">
             <span>
               <Icon name="search" size={17} />
-              提出专业问题
+              提出问题
             </span>
             <Select
               aria-label="问答资料方向"
@@ -55,9 +55,9 @@ export default function Ask({
             />
           </div>
           <TextArea
-            aria-label="专业问题"
+            aria-label="问题"
             className="question-input"
-            placeholder="例如：CN107544337B提到了哪些触发信号类别？也可以指定说明书[0047]段。"
+            placeholder="可以直接计算、翻译或提问；需要专业依据时，也可以指定文献和说明书段号。"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             autoSize={{ minRows: 3, maxRows: 7 }}
@@ -72,7 +72,7 @@ export default function Ask({
           <div className="composer-footer">
             <label>
               <Switch size="small" checked={generate} onChange={setGenerate} />
-              {generate ? "本地模型组织回答" : "仅检索原文"}
+              {generate ? "模型回答 · 按需查资料" : "仅检索原文"}
             </label>
             <span className="keyboard-hint">Ctrl + Enter</span>
             <Button
@@ -81,7 +81,7 @@ export default function Ask({
               loading={asking}
               icon={!asking && <Icon name="arrow" size={17} />}
             >
-              检索并回答
+              {generate ? "回答" : "检索原文"}
             </Button>
           </div>
           <Collapse
@@ -136,18 +136,15 @@ export default function Ask({
             <div className="ask-start-mark">
               <Icon name="book" size={32} />
             </div>
-            <h2>专业问题，从原文开始</h2>
+            <h2>直接提问，需要时查阅原文</h2>
             <p>
-              查看事实、比较方法、定位具体段落。资料不足时，我们会保留这个边界。
+              计算、整理文字，或查询专业资料。涉及工程判断时，核对依据与适用条件。
             </p>
             <div className="example-grid">
               {[
+                ["直接计算", "17乘以23等于多少？"],
                 ["文献事实", "CN107544337B提到了哪些触发信号类别？"],
                 ["精确定位", "请摘录CN107544337B说明书[0047]。"],
-                [
-                  "条件比较",
-                  "CN113447977A在满足和不满足预设工况条件时，分别按什么条件报警？",
-                ],
               ].map(([label, q]) => (
                 <button key={label} onClick={() => ask(q, "")}>
                   <span>{label}</span>
@@ -161,10 +158,10 @@ export default function Ask({
         {asking && (
           <div className="panel answer-loading">
             <Spin />
-            <h3>正在寻找专业依据</h3>
+            <h3>正在处理问题</h3>
             <p>
               {generate
-                ? "检索原文，核对出处，并调用本地模型组织回答…"
+                ? "理解任务，按需检索资料并组织回答…"
                 : "正在检索已发布资料与完整段落…"}
             </p>
           </div>
@@ -183,14 +180,14 @@ export default function Ask({
               <span className="answer-mode">
                 {answer.mode}
                 <i>·</i>
-                {isConversation
+                {answer.response_kind === "conversation"
                   ? "即时回复"
                   : `${answer.stats.elapsed_seconds}s`}
               </span>
             </div>
             <div className="answered-question">
               {answer.retrieval_context.question}
-              {!isConversation && (
+              {!isGeneral && (
                 <span>
                   本次范围：
                   {domains.find(
@@ -201,7 +198,9 @@ export default function Ask({
                 </span>
               )}
             </div>
-            <div className="answer-body">{answerText(answer.answer)}</div>
+            <div className="answer-body">
+              {answerText(answer.answer, !isGeneral)}
+            </div>
             {(answer.notices || [])
               .filter((n) => n.display === "warning")
               .map((n, i) => (
@@ -215,7 +214,7 @@ export default function Ask({
                 公开参考资料的工程适用性尚未确认，请对照原件和实际工况核查。
               </div>
             )}
-            {!isConversation && (
+            {!isGeneral && (
               <Collapse
                 ghost
                 items={[
@@ -257,7 +256,7 @@ export default function Ask({
         )}
         {recent.length > 0 && (
           <section className="recent-questions">
-            <h3>本次检索记录</h3>
+            <h3>本次提问记录</h3>
             {recent.map((r, i) => (
               <button
                 key={i}
@@ -273,7 +272,7 @@ export default function Ask({
                 <Icon name="chevron" size={14} />
               </button>
             ))}
-            <p>独立检索记录仅保留在当前页面会话，不自动组成多轮上下文。</p>
+            <p>提问记录仅保留在当前页面会话，不自动组成多轮上下文。</p>
           </section>
         )}
       </section>
@@ -281,11 +280,11 @@ export default function Ask({
         <div className="evidence-sidebar-title">
           <div>
             <span className="eyebrow">
-              {isConversation ? "GET STARTED" : "ORIGINAL EVIDENCE"}
+              {isGeneral ? "LOCAL ASSISTANT" : "ORIGINAL EVIDENCE"}
             </span>
-            <h2>{isConversation ? "提问建议" : "原文证据"}</h2>
+            <h2>{isGeneral ? "本地模型回答" : "原文证据"}</h2>
           </div>
-          {!isConversation && (
+          {!isGeneral && (
             <span className="evidence-count">{evidence.length}</span>
           )}
         </div>
@@ -293,20 +292,20 @@ export default function Ask({
           <div className="evidence-placeholder">
             <Icon name="file" size={34} />
             <h3>
-              {isConversation
-                ? "从一个具体问题开始"
+              {isGeneral
+                ? "本次未调用知识库"
                 : answer
                   ? "本次没有可用原文"
                   : "每条引用，都有出处"}
             </h3>
             <p>
-              {isConversation
-                ? "例如：电动阀门卡滞可以结合哪些信号判断？"
+              {isGeneral
+                ? "当前任务由本地模型直接处理；需要专业资料时，会在这里展示原文与出处。"
                 : answer
                   ? "请补充对应资料或核对指定版本、段号及设备方向。"
                   : "回答生成后，在这里核对资料版本、原文片段与页码。"}
             </p>
-            {isConversation ? (
+            {isGeneral ? (
               <div>
                 <span>松脱部件</span>
                 <span>主泵</span>

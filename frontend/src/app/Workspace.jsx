@@ -258,9 +258,9 @@ export default function Workspace() {
       .getElementById("evidence-" + citation)
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
-  const answerText = (text) =>
+  const answerText = (text, allowCitations = true) =>
     text.split(/(\[E\d+\])/g).map((part, i) =>
-      /^\[E\d+\]$/.test(part) ? (
+      allowCitations && /^\[E\d+\]$/.test(part) ? (
         <button
           className="inline-citation"
           key={i}
@@ -288,7 +288,7 @@ export default function Workspace() {
   );
   const pageTitles = {
     overview: ["工作区概览", "从专业资料到有出处的回答"],
-    ask: ["专业问答", "以原文证据，支撑专业判断"],
+    ask: ["专业问答", "理解问题，按需查阅专业资料"],
     library: ["文献资源", "让每份专业资料都可管理、可追溯"],
     tasks: ["处理任务", "资料整理与索引更新的处理记录"],
     settings: ["系统连接", "模型与数据服务，各司其职"],

@@ -10,9 +10,11 @@
 
 `POST /api/ask`使用同一输入；`generate:false`仅返回原文，`true`尝试本地模型生成，失败时回退原文。
 
-纯问候、致谢或使用帮助例外：`ask`与`retrieve`均返回预设的非工程引导，不检索、不调用embedding或回答模型。只匹配完整语句（含常见标点/空白规范化），不按“你好”等子串判定；“你好，请分析主泵报警”等仍以完整原问题走专业检索。保留输入校验与监测背景，问候不据此推断故障。
+2026-11-19：默认助手使用模型原生工具调用，只有只读`search_knowledge`。不先分类或拆任务，普通回答不要求文献引用，不增加算术工具；`generate:false`和`/api/retrieve`始终直接检索。
 
-问答响应新增`response_kind`：`knowledge`表示资料问答，`conversation`表示日常/使用引导。后者`mode`为“日常对话”或“使用引导”，`model:null`、`evidence/warnings/notices:[]`，`validation.reference_ids/claim_support`均为`not_applicable`；`stats.retrieval_skipped:true`且候选/证据数均为0。专业问答为`retrieval_skipped:false`，模型与引用规则沿用原协议。前端据此隐藏不适用的检索详情、工程适用性和缺少原文提示，不将引导文字标为“本地模型生成”。输入字段及数据库结构未变化，无需重建资料索引。
+`response_kind:assistant`为正常模型对话，`stats.retrieval_skipped`表示本次是否实际执行检索，并不表示预测的任务类别。未检索时无证据或工程核查提示；查询工具后提供真实证据、位置和资料缺口，再由同一个模型组织完整回答。普通内容无需引用，工具原文支持的专业结论应引用实际[E]编号；引用编号校验不保证逐条结论受原文支持。
+
+工具可带可选query说明意图，但服务始终保留当前用户原问题独立检索，不使用模型改写替代原查询。只接受该知识查询函数，不执行任意工具/命令；一轮合并相同知识库请求，查询后返回模型完成回答。输入和数据库结构无变化，不重建索引。自研模型的自动检索需支持OpenAI兼容的tool_calls；不支持时可设置llm.supports_tools:false保留普通对话，并用已有仅检索模式查资料，不静默增加分类器。
 
 ```json
 {
