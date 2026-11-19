@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from rag_system.models.streaming import stream_completion
-from rag_system.services.grounding import grounding_issues
+from rag_system.services.grounding import grounding_issues, normalize_quantified_list
 
 REFUSAL='资料不足：现有证据未包含该问题的答案，无法据此给出工程结论。'
 
@@ -136,7 +136,6 @@ class OpenAIChatClient:
             sid = item['doc_id']
             documents.setdefault(sid, {'source':item['title'],'version':item['version'],
                 'source_kind':item.get('source_metadata',{}).get('source_kind','reference'),
-                'source_scope':item.get('source_metadata',{}).get('scope',''),
                 'applicability':{'equipment':item['equipment'],'condition':item['condition'],
                     'status':item.get('applicability',{}).get('status','unknown')}})
             source.append({'citation':item['citation'],'source_id':sid,'location':(item.get('unit_metadata',{}).get('parent_id') or item['location']) if english_sources else item['location'],
@@ -156,11 +155,10 @@ class OpenAIChatClient:
         # Reject visibly overlong input rather than knowingly relying on server truncation.
         prompt=''.join(m['content'] for m in payload['messages'])
         estimate=sum(2 if '\u4e00'<=c<='\u9fff' else 1 for c in prompt)
-        if english_sources:
-            # Preserve complete English passages before reserving a long reply.
-            # The same conservative input estimate still bounds the request.
-            payload['max_tokens'] = min(payload['max_tokens'], cfg.get('context_window',4096)-estimate-128)
-        if (english_sources and payload['max_tokens'] < min(128,cfg.get('max_tokens',768))) or estimate+payload['max_tokens']+128>cfg.get('context_window',4096):
+        # Reserve the source input before a long reply, for either language.
+        # Never send an oversized prompt or accept a truncated final answer.
+        payload['max_tokens'] = min(payload['max_tokens'], cfg.get('context_window',4096)-estimate-128)
+        if payload['max_tokens'] < min(128,cfg.get('max_tokens',768)) or estimate+payload['max_tokens']+128>cfg.get('context_window',4096):
             raise ContextBudgetExceeded('输入超过当前上下文的保守长度预算；请缩短问题或信号事实，或减少检索片段后重试')
         response = self._complete(payload,on_delta,cancel)
         if response['choices'][0].get('finish_reason') == 'length':
@@ -172,6 +170,7 @@ class OpenAIChatClient:
         answer = re.sub(r'<think>.*?</think>','',answer,flags=re.S).strip()
         if not answer:
             raise RuntimeError('模型返回了空回答')
+        answer = normalize_quantified_list(answer,evidence)
         if any(term in answer for term in ('适用性已核对','已完成适用性核对','已通过专家评审','已经专家确认','专家已认可')):
             raise RuntimeError('回答包含未提供的核对或审定状态，已拒绝采用')
         refs = set(re.findall(r'\[(E\d+)\]',answer))
@@ -184,7 +183,7 @@ class OpenAIChatClient:
             raise RuntimeError('引用编号单独成行，未紧跟实际结论，返回原文供核对')
         if answer != REFUSAL and (not refs or not refs <= valid):
             raise RuntimeError('模型未提供有效引用，已拒绝将其作为带依据的回答')
-        issues = grounding_issues(answer,evidence) if answer != REFUSAL else []
+        issues = grounding_issues(answer,evidence,question) if answer != REFUSAL else []
         if issues:
             raise RuntimeError('原文对照提示：'+'；'.join(issues)+'；保留原文供核对')
         return answer,response.get('usage',{})

@@ -6,7 +6,13 @@ import re
 from dataclasses import replace
 
 from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, heading_fragment, patent_ids, repeated_passage, row_document_ids
-from rag_system.retrieval.scope import parse_scope
+from rag_system.retrieval.scope import parse_scope, PATENT, DOI
+
+
+def query_language(text):
+    text = DOI.sub('', PATENT.sub('', text))
+    if re.search(r'[\u4e00-\u9fff]', text):return 'zh'
+    return 'en' if re.search(r'[A-Za-z]{2,}', text) else ''
 
 STOP = {"什么", "哪些", "如何", "怎么", "是否", "可以", "需要", "这个", "我们", "一个", "哪里", "为什么"}
 
@@ -108,6 +114,12 @@ class RetrievalEngine:
         lengths = [sum(count.values()) for count in counts]
         average = sum(lengths)/max(1, len(rows)) or 1
         df = collections.Counter(term for count in counts for term in count)
+        language = query_language(scope.ranking_question)
+        source_languages = {row['_source'].get('language') for row in rows}
+        cross_scoped = bool(requested and language and source_languages == ({'zh'} if language == 'en' else {'en'}))
+        ranking_question = scope.ranking_question
+        if cross_scoped:
+            ranking_question = DOI.sub(' ', PATENT.sub(' ', ranking_question)).strip() or ranking_question
         queries = [("question", scope.ranking_question, 1.0)]
         if context.context_query:
             queries.append(("context", context.context_query, 0.5))
@@ -127,17 +139,21 @@ class RetrievalEngine:
                 reasons[cid].add(key)
 
         for kind, query, weight in queries:
-            ranking = bm25(rows, query, counts, lengths, average, df)
+            ranking = bm25(rows, ranking_question if kind == "question" else query, counts, lengths, average, df)
             lexical_ids.update(cid for cid, _ in ranking)
             merge(ranking, kind + ":keyword", weight)
+        question_similarities = {}
         if semantic and eligible:
             try:
                 vectors = self.client.embed([query for _, query, _ in queries])
                 if len(vectors) != len(queries):
                     raise ValueError("问题向量数量不匹配")
                 threshold = self.config["embedding"].get("min_similarity", 0.5)
+                if cross_scoped and language == "en":
+                    threshold = min(threshold, self.config['retrieval'].get('scoped_cross_language_min_similarity',0.35))
                 for (kind, _, weight), vector in zip(queries, vectors):
                     ranking = [(row["id"], cosine(vector, json.loads(row["vector"]))) for row in eligible]
+                    if kind == 'question':question_similarities = dict(ranking)
                     ranking = sorted((item for item in ranking if item[1] >= threshold), key=lambda item: (-item[1], item[0]))
                     dense_ids.update(cid for cid, _ in ranking)
                     merge(ranking, kind + ":semantic", weight)
@@ -158,6 +174,17 @@ class RetrievalEngine:
             leading = list(dict.fromkeys([first] + ([semantic_ranking[0][0]] if semantic_ranking else [])))
             order = leading + [cid for cid in order if cid not in leading]
         lookup = {row["id"]: row for row in rows}
+        # Shared multi-digit numbers can anchor cross-language recall without
+        # translating or rewriting a question. Keep original-route candidates.
+        numbers = set(re.findall(r'(?<![A-Za-z0-9.])\d{2,}(?:\.\d+)?(?![0-9.])', ranking_question))
+        if numbers and not requested and not context.context_query and not context.prediction_query and language:
+            anchors = [row for row in rows if row['_source'].get('language') == ('en' if language == 'zh' else 'zh')
+                and question_similarities.get(row['id'],-1) >= self.config['embedding'].get('min_similarity',0.5)
+                and numbers & set(re.findall(r'(?<![A-Za-z0-9.])\d{2,}(?:\.\d+)?(?![0-9.])', row['content']))]
+            if anchors:
+                anchor = max(anchors, key=lambda row: (question_similarities[row['id']],scores[row['id']],row['id']))['id']
+                order = [anchor] + [cid for cid in order if cid != anchor]
+                reasons[anchor].add('question:cross_language_number')
         focused_candidate = next((cid for cid in order if cid in question_ids and
                             (_explicit_category_lookup(context, lookup[cid]) or direct_alarm_branches(context, lookup[cid])
                              or direct_inclusion(context, lookup[cid]))), None)
