@@ -127,3 +127,7 @@ PostgreSQL固定集检索23通过、3生成依赖项待运行、失败0；57编�
 执行示例：`python -B scripts/evaluate_rag.py --suite docs/evaluation/business_four_domains_v1.json --generate --output output/evaluations/新文件名.json`。旧26题保持原冻结预期并继续回归。新集已发现同义段落登记过窄，原v1不改分；原始自动结果和逐题原文复核分开记录，详见[本轮记录](BUSINESS_REVIEW_20261119.md)。
 
 2026-11-19跨语言与限定词后续仍沿用同一四方向v1及旧26题，不改预期；保留整题、子项和文字复核发现，详见[本轮记录](CROSS_LANGUAGE_20261119.md)。本轮开始时核对上一轮最终报告与当前代码/模型指纹一致后作为修改前基线。
+
+## 自研模型接入的预留问题
+
+[reserved_model_acceptance_v1.json](evaluation/reserved_model_acceptance_v1.json)为2026-11-19新冻结16项，当前仅验证结构与来源绑定，未运行检索或生成，不计通过。首次执行应使用新结果名；执行后用于调优即转为开发集。新题的训练污染、专业预期和适用性尚未审定，不能直接标为独立验收集。范围与文件指纹见[本轮记录](NEXT_LITERATURE_20261119.md)。默认题集保持不变。
