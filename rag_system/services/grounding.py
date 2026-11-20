@@ -34,6 +34,19 @@ def normalize_quantified_list(answer, evidence):
     Leave ambiguous/multi-source structures untouched for normal verification.
     """
     lines = answer.splitlines()
+    listed=[line.strip() for line in lines if line.strip()]
+    if len(listed)>=2:
+        refs=[re.findall(r'\[(E\d+)\]',line) for line in listed]
+        if all(len(ids)==1 and ids==refs[0] for ids in refs):
+            source=next((e['content'] for e in evidence if e['citation']==refs[0][0]),'')
+            optional=re.search(r'包括([^。]{5,600}?)中的至少一项',source)
+            values=[re.sub(r'^\s*(?:[-*]|\d+[.、])\s*','',re.sub(r'\[E\d+\]','',line)).strip(' 。；;') for line in listed]
+            remainder=optional[1] if optional else ''
+            for value in sorted(values,key=len,reverse=True):
+                if value:remainder=remainder.replace(value,'',1)
+            remainder=re.sub(r'所述|上述|以下|以及|和|与|及|[、，\s]','',remainder)
+            if optional and source.count('至少一项')==1 and not remainder and all(value and value in optional[1] for value in values):
+                return '原文限定：以下信息中的至少一项。['+refs[0][0]+']\n'+answer
     indices = [i for i,line in enumerate(lines) if re.match(r'^\s*[-*] ',line)]
     if len(indices) < 2 or any(lines[i].strip() for i in range(indices[0],indices[-1]+1) if i not in indices):return answer
     refs = [re.findall(r'\[(E\d+)\]',lines[i]) for i in indices]
@@ -51,6 +64,12 @@ def normalize_quantified_list(answer, evidence):
 def grounding_issues(answer, evidence, question=''):
     by_id = {e['citation']: e['content']+'\n'+e.get('location','')+'\n'+e.get('version','') for e in evidence}
     issues = []
+    from rag_system.retrieval.scope import document_ids
+    known=set(document_ids(question))
+    for item in evidence:
+        known.update(document_ids(item.get('version','')+' '+item.get('title','')+' '+item['content']))
+    if set(document_ids(answer))-known:
+        issues.append('回答出现本轮问题和原文均未包含的文献编号，请逐字使用已有资料编号')
     original_texts = [re.sub(r'\s+','',e['content']) for e in evidence]
     for quote in re.finditer(r'(?:原文|文献)[^。\n“"]{0,16}(?:指出|写道|提到|记载|表述)[：:，,]?\s*[“"]([^”"\n]{8,})[”"]',answer):
         if not any(re.sub(r'\s+','',quote.group(1)) in source for source in original_texts):
@@ -65,9 +84,12 @@ def grounding_issues(answer, evidence, question=''):
             value = re.sub(r'\s+', ' ', expansion.group(2)).strip().casefold()
             if value not in re.sub(r'\s+', ' ', source).casefold():
                 issues.append('缩略词展开未出现在引用原文中')
-        if re.search(r'判断条件|还要求哪些条件|需要哪些条件|全部条件',question) and re.search(r'时间阈值内[^。]*且',source):
+        if re.search(r'判断条件|还要求哪些条件|需要哪些条件|全部条件|判断依据|卡滞判断|卡滞.*依据',question) and re.search(r'时间阈值内[^。]*且',source):
             if not re.search(r'时间|时限|时段|期限',answer):
                 issues.append('条件回答遗漏了引用原文的时间限制')
+        if ('中的至少一项' in source and (len(refs)>1 or re.search(r'、|以及|(?m:^\s*[-*] )',text))
+                and not re.search(r'至少|任一|任选|可选',text)):
+            issues.append('列举信息来源时遗漏原文的至少一项限定，不能把可选来源写成全部必须具备')
         # Negated claims can correctly say a document does not establish a
         # quantity; do not treat that as an assertion of a new numeric fact.
         if not re.search(r'未(?:提供|说明|规定)|不能|无法|不代表|不一定|并非', text):
@@ -109,6 +131,11 @@ def grounding_issues(answer, evidence, question=''):
                 prefix=text[max(0,statement.start()-20):statement.start()]
                 if not re.search(r'\b(?:not|never|cannot)\s*$',prefix,re.I):
                     issues.append('把无需进一步行动扩大为无需开展分析，请保留原文行动范围')
+        if re.search(r'N[- ]?16',text,re.I) and re.search(r'低功率.{0,8}(?:或|和|及).{0,8}(?:停堆|跳闸)[^。；\n]{0,60}(?:因为|由于|原因|不足|水平)',text):
+            if re.search(r'not considered reliable at low power',source,re.I):
+                issues.append('低功率与停堆是不同条件，请分别按对应原句解释，不能共用低功率原因')
+        if re.search(r'校准(?:失效|失败)|calibration (?:fails|failed)',text,re.I) and not re.search(r'校准(?:失效|失败)|calibration (?:fails|failed)',source,re.I):
+            issues.append('引用原文未说明校准失效，不要将监测指示可能不可靠扩大为校准失效')
         if re.search(r'N[- ]?16',text,re.I) and re.search(r'衰变|衰减|decay',text,re.I) and not re.search(r'decay|衰变|衰减',source,re.I):
             issues.append('所引原段未包含N-16衰变说明，请核对实际支持该句的引用')
         for clause in re.split(r'[。；;\n]',text):

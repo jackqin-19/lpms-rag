@@ -63,23 +63,27 @@ def start():
               ('app',[str(RUNTIME/'venv/Scripts/python.exe'),str(ROOT/'app.py')],URL+'/api/status'),
               ('worker',[str(RUNTIME/'venv/Scripts/python.exe'),'-B',str(ROOT/'backend/manage.py'),'rag_worker'],URL+'/api/worker-health')]
     for name,command,health in services:
-        if ready(health):
+        record=state.get(name)
+        stale_worker=(name=='worker' and record and fingerprint(record['pid'])!=record)
+        if ready(health) and not stale_worker:
             if name=='ollama':ensure_model_alias(env)
             continue
         with (LOGS/(name+'.out.log')).open('ab') as out,(LOGS/(name+'.err.log')).open('ab') as err:
             p=subprocess.Popen(command,cwd=ROOT,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=err,
-                creationflags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP,close_fds=True)
+                creationflags=subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP,close_fds=True)
         state[name]=fingerprint(p.pid)
         STATE.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding='utf-8')
+        healthy=False
         for _ in range(80):
-            if ready(health):break
+            healthy=ready(health)
+            if healthy:break
             if p.poll() is not None:raise RuntimeError(f'{name} failed; check {LOGS}')
             time.sleep(.5)
-        if not ready(health):raise RuntimeError(f'{name} timed out; check {LOGS}')
+        if not healthy:raise RuntimeError(f'{name} timed out; check {LOGS}')
         if name=='ollama':
             ensure_model_alias(env)
         if name=='app':
-            with OPENER.open(health,timeout=2) as response:worker=json.load(response).get('process_pid')
+            with OPENER.open(health,timeout=10) as response:worker=json.load(response).get('process_pid')
             if worker and worker!=p.pid:
                 state['app_worker']=fingerprint(worker)
                 STATE.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding='utf-8')

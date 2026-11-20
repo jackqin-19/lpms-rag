@@ -136,3 +136,7 @@ PostgreSQL固定集检索23通过、3生成依赖项待运行、失败0；57编�
 2026-11-19新增[literature_additions_v1.json](evaluation/literature_additions_v1.json)：此前实际提问的8个中文问题及4个英文筛选问题，绑定4份原件SHA与必要parent_id。冻结后用于开发，保持原问和标记不变；自动标记不涵盖全部同义词，人工应登记误报，不能改预期来追求通过数。仍保留16题预留集，不自动运行。代码修正和同库生成对照见[本轮记录](RELIABILITY_FIX_20261119.md)。
 
 后续条目细化后使用[literature_additions_v2.json](evaluation/literature_additions_v2.json)，原12题保持问句/标记，迁移M2必要父段并追加变量/形式对照1题；v1保留旧处理版本历史。另有[repair_paths_v1.json](evaluation/repair_paths_v1.json)覆盖实际修复路径及追问依赖，不另算独立业务题。资料快照或模型参数不同不能用--baseline直接比较；详细版本与运行见RELIABILITY_FIX_20261119.md。
+
+2026-11-20：delivery_focus_v1.json保留15个既有错例及依赖控制。partial_answer_acceptance_v1.json单独登记新的部分回答行为，原public_patents_v2的Q19只允许原文摘录预期不覆盖。business_four_domains_v2.json仅扩展4题必要原段的等价绑定：V04的CN115389121B[0009]（随机森林进一步判别）、O02的CN109637680B[0016]/[0193]（按工况判断可用性）、C02的CN112612004B[0061]及前述可用性段、F03的CN115389121B[0085]/[0071]（随机森林内外漏识别）。问句/答案标记不变；开发原文文本核对，非逐页图像或专业签收。v1继续原口径运行；v2结果必须注明等价段扩展，不作同预期性能提升。16题自研模型预留集未运行。
+
+最终限定检查使用qualifier_acceptance_v1.json的3个既有列举题，另加至少一项文字检查；原26题标记不变，不计为3个独立新业务题。中文复合工况仍需复查语气与扩写，接口检查不能替代。

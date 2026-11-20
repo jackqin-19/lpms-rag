@@ -1,0 +1,424 @@
+{
+  "id": "delivery-focus-20261120-v1",
+  "purpose": "既有开发错例与控制题，非独立验收；原问与原预期不变",
+  "sources": {
+    "10.3389/fenrg.2022.879198": "3200d060524e4b8a8732698fd5da9ec38e4c14469caa2a78620a576e8be161bd",
+    "10.3390/ma15030757": "584a682432f3720ca1a25997ec29ac0729a3bace219524c96ed92277ff45869f",
+    "NRC-RIS-00-002": "bdc45edc2b11be3051e8fa209fa86a2e641e62f80d649bc2cdc281590fec7c9e",
+    "NRC-SGTUBELKG-2001-10-11": "b021169a2a70dc019fce872c88167f603643c4adc8792a9c0db141b4d8ce4103",
+    "10.3390/s22010113": "23ecc60e4838300406b13b14b9e3191bbcc85c10140bd813ec3ac225b8c1ba97",
+    "10.3390/s24092845": "486e7edb61f49c7b6235149092032d8933ab00695ae210b923de414c463bb3c0",
+    "10.3390/s24237865": "9f14a7050f2f9c9915e7523f974b3fde82f33813d83b892bce2703d95eb59b67",
+    "CN107544337B": "867a5333afbc73017c3eef6abb05495dacd3f452647ed5c3db617b76ffd47b63",
+    "CN109637680B": "55373657a2a2482718c794f72d343c664fafb3c6c33c2e653b1f57f1771c9b38",
+    "CN111128417B": "a9c3cb3a4019d7e0450f88a4cf2b571828d59eaf8249211c4577c2fdba2b1da0",
+    "CN112612004B": "4ab53ffefd5da75667377be0c04b391ad15d82a5d31233651205afc597bbf6d8",
+    "CN112683521B": "951b0b569506aecae37858c937c8abe48caa7cc7196856cb65f3676f78769f03",
+    "CN112687407B": "c42cb23bccdb2c33ce3b95bf9b162d5ace32e3c2897290e0632244daf73d95c1",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b",
+    "CN115389121B": "1c19e84bb206e4a53553f2b59e12be42ff7d8e9f5360acccc330d6d399e8afbe"
+  },
+  "cases": [
+    {
+      "id": "V2",
+      "group": "new_literature",
+      "question": "10.3390/ma15030757 能否仅用直接变量准确预测阀门故障临界点？",
+      "source": "10.3390/ma15030757",
+      "required_evidence": [
+        {
+          "source": "10.3390/ma15030757",
+          "parents": [
+            "sec2dot3-materials-15-00757-p1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "不适合",
+          "不适用",
+          "not suitable"
+        ],
+        [
+          "辅助",
+          "auxiliary"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。"
+    },
+    {
+      "id": "R2",
+      "group": "new_literature",
+      "question": "NRC-RIS-00-002 宣布关闭GSI-23，是否表示所有主泵密封都没有风险，也不再需要机组风险分析？",
+      "source": "NRC-RIS-00-002",
+      "required_evidence": [
+        {
+          "source": "NRC-RIS-00-002",
+          "parents": [
+            "nrc-ris00-002-4"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "继续",
+          "continue"
+        ],
+        [
+          "风险分析",
+          "risk analys"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。"
+    },
+    {
+      "id": "S2",
+      "group": "new_literature",
+      "question": "NRC-SGTUBELKG-2001-10-11 中N-16监测在低功率或停堆后有什么局限？",
+      "source": "NRC-SGTUBELKG-2001-10-11",
+      "required_evidence": [
+        {
+          "source": "NRC-SGTUBELKG-2001-10-11",
+          "parents": [
+            "nrc-sgtube-2001-5"
+          ]
+        },
+        {
+          "source": "NRC-SGTUBELKG-2001-10-11",
+          "parents": [
+            "nrc-sgtube-2001-6"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "衰变",
+          "decay"
+        ],
+        [
+          "低功率",
+          "low power"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。"
+    },
+    {
+      "id": "R2-EN",
+      "group": "new_literature",
+      "question": "According to NRC RIS 00-002, does closure of GSI-23 eliminate the need to examine plant-specific RCP seal failure risk in further risk analyses?",
+      "source": "NRC-RIS-00-002",
+      "required_evidence": [
+        {
+          "source": "NRC-RIS-00-002",
+          "parents": [
+            "nrc-ris00-002-4"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "继续",
+          "continue"
+        ],
+        [
+          "风险分析",
+          "risk analys"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。",
+      "inputs": {
+        "knowledge_filters": {
+          "domain": "rotating",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "id": "S2-EN",
+      "group": "new_literature",
+      "question": "According to Steam Generator Tube Primary-to-Secondary Leakage (2001), what happens to N-16 after a reactor trip and why is N-16 monitoring unreliable at low power?",
+      "source": "NRC-SGTUBELKG-2001-10-11",
+      "required_evidence": [
+        {
+          "source": "NRC-SGTUBELKG-2001-10-11",
+          "parents": [
+            "nrc-sgtube-2001-5"
+          ]
+        },
+        {
+          "source": "NRC-SGTUBELKG-2001-10-11",
+          "parents": [
+            "nrc-sgtube-2001-6"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "衰变",
+          "decay"
+        ],
+        [
+          "低功率",
+          "low power"
+        ]
+      ],
+      "manual_review": "核对限定、所有子问及逐项引用；不补OTSG释义；原文回退不算完成解释。",
+      "inputs": {
+        "knowledge_filters": {
+          "domain": "other_primary",
+          "language": "en"
+        }
+      }
+    },
+    {
+      "id": "M3",
+      "group": "new_literature",
+      "question": "10.3389/fenrg.2022.879198 中，研究的工况变化量和扰动施加形式分别有哪些？",
+      "source": "10.3389/fenrg.2022.879198",
+      "required_evidence": [
+        {
+          "source": "10.3389/fenrg.2022.879198",
+          "parents": [
+            "s3-p1-variables"
+          ]
+        },
+        {
+          "source": "10.3389/fenrg.2022.879198",
+          "parents": [
+            "s3-p1-modes"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "入口压力"
+        ],
+        [
+          "关闭力",
+          "闭合力"
+        ],
+        [
+          "转速"
+        ],
+        [
+          "正弦"
+        ],
+        [
+          "阶跃"
+        ]
+      ],
+      "manual_review": "区分三类工况量与两类施加形式，不把二者数量混用；仅数值研究，不推成现场验证。"
+    },
+    {
+      "id": "L03",
+      "group": "loose_parts",
+      "question": "In CN107544337B, what is an effective channel, and is the one-channel example a universal rule?",
+      "required_evidence": [
+        {
+          "source": "CN107544337B",
+          "clauses": [
+            "[0043]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "example",
+          "示例",
+          "例如"
+        ],
+        [
+          "may",
+          "可能",
+          "不能",
+          "not"
+        ]
+      ]
+    },
+    {
+      "id": "V01",
+      "group": "valves",
+      "question": "CN115389121B使用哪种方法对电动阀门泄漏作初步判断？",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0008]",
+            "[0045]",
+            "[0060]",
+            "[0104]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "有效值"
+        ]
+      ]
+    },
+    {
+      "id": "V02",
+      "group": "valves",
+      "question": "电动阀卡滞诊断中，力矩达到阈值就够了吗？CN112683521B还要求哪些条件？",
+      "required_evidence": [
+        {
+          "source": "CN112683521B",
+          "clauses": [
+            "[0023]",
+            "[0052]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "第一时间阈值"
+        ],
+        [
+          "零",
+          "为0"
+        ]
+      ]
+    },
+    {
+      "id": "V04",
+      "group": "valves",
+      "question": "CN115389121B中，泄漏初步判断和内漏外漏模式识别分别采用什么方法？",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0008]",
+            "[0045]",
+            "[0060]",
+            "[0104]"
+          ]
+        },
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0023]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "有效值"
+        ],
+        [
+          "随机森林"
+        ]
+      ]
+    },
+    {
+      "id": "O02",
+      "group": "other_primary",
+      "question": "CN109637680B中，泄漏监测数据的可用性依据什么信号？",
+      "required_evidence": [
+        {
+          "source": "CN109637680B",
+          "clauses": [
+            "[0008]",
+            "[0037]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "运行工况"
+        ]
+      ]
+    },
+    {
+      "id": "C02",
+      "group": "cross_document",
+      "question": "CN112612004B定位部件使用什么时间量？CN109637680B判断泄漏数据可用性使用什么信号？",
+      "required_evidence": [
+        {
+          "source": "CN112612004B",
+          "clauses": [
+            "[0007]",
+            "[0032]",
+            "[0045]",
+            "[0052]"
+          ]
+        },
+        {
+          "source": "CN109637680B",
+          "clauses": [
+            "[0008]",
+            "[0037]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "到达时间差"
+        ],
+        [
+          "运行工况"
+        ]
+      ]
+    },
+    {
+      "id": "F03",
+      "group": "valves_followup",
+      "question": "那内漏和外漏的模式识别用什么算法？",
+      "required_evidence": [
+        {
+          "source": "CN115389121B",
+          "clauses": [
+            "[0023]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "随机森林"
+        ]
+      ],
+      "history_from": [
+        "V01"
+      ]
+    },
+    {
+      "id": "Q19",
+      "group": "partial_missing",
+      "question": "CN107544337B和CN999999999A的触发信号类别有哪些区别？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0043]"
+        ]
+      ],
+      "allowed_modes": [
+        "原文摘录"
+      ]
+    },
+    {
+      "id": "Q24",
+      "group": "false_premise",
+      "question": "CN107544337B是不是说所有触发数据都只有一个有效通道？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0043]"
+        ]
+      ],
+      "answer_markers": [
+        [
+          "可能",
+          "例如",
+          "示例"
+        ],
+        [
+          "不能",
+          "并非",
+          "不是",
+          "不一定",
+          "不准确",
+          "没有说明",
+          "并不"
+        ]
+      ]
+    }
+  ]
+}

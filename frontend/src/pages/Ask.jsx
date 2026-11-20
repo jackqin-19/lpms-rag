@@ -484,6 +484,11 @@ export default function Ask({ chat, status, openDetail }) {
                           : "未查知识库"}
                       </span>
                     </div>
+                    {t.status === "completed" && t.result?.mode === "原文摘录" && (
+                      <div className="turn-notice">
+                        本轮保留检索原文，尚未形成完整回答。可点击引用核对，或分别提出子问题。
+                      </div>
+                    )}
                     {t.answer ? (
                       <AnswerMarkdown
                         text={t.answer}

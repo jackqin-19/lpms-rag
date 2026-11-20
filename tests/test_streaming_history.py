@@ -121,7 +121,7 @@ class GroundingTests(unittest.TestCase):
     def test_invented_number_is_flagged(self):
         self.assertTrue(grounding_issues('电压为9.5V[E1]。',self.evidence('电压为1.5V。')))
     def test_patent_identifiers_are_not_treated_as_numeric_claims(self):
-        self.assertFalse(grounding_issues('CN107544337B列举了这些类别[E1]。',self.evidence('列举了这些类别。')))
+        self.assertFalse(grounding_issues('CN107544337B列举了这些类别[E1]。',self.evidence('列举了这些类别。'),'CN107544337B列举了什么？'))
     def test_registered_locations_are_not_treated_as_invented_values(self):
         self.assertFalse(grounding_issues('第47段说明了特征[E1]。',[{'citation':'E1','content':'特征说明。','location':'第47段'}]))
     def test_conditioned_example_is_preserved(self):

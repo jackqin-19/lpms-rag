@@ -84,3 +84,5 @@ embedding切换使用新索引命名空间/manifest，不能直接在活动索�
 6. 测试用独立test_zhiju，预先由管理员创建并授予测试角色所有权；测试不能指向正式zhiju，也不为业务角色增加CREATEDB。
 
 指定Vite8.0.10的npm audit报告了开发工具链漏洞，当前dev快捷入口已禁用，实际服务为构建产物＋Django，未启动Vite dev/preview。此限制降低开发服务暴露，不代表依赖已修复；上线前应协调固定版本要求与安全修复版本。本轮npm audit --omit=dev的运行依赖告警为0，完整开发依赖告警保留。
+
+2026-11-20：launcher使用CREATE_NO_WINDOW启动后台服务；自有worker进程已退出时不因旧心跳暂时有效而跳过启动。仅按已记录进程指纹操作。目标模型使用独立配置和scripts/check_answer_model.py进行无数据库的模拟协议检查；实际联调步骤与边界见PRE_MODEL_DELIVERY_20261120.md。

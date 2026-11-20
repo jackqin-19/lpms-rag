@@ -215,8 +215,13 @@ class RetrievalEngine:
                         reasons[match["id"]].add("question:locator")
             elif len(requested) > 1 and candidates:
                 segment = scope.segments.get(code, context.question)
-                local_context = replace(context, question=segment)
-                ranked = bm25(rows, segment, counts, lengths, average, df)
+                content_segment = DOI.sub(' ',PATENT.sub(' ',segment)).strip(' 和与及、/ ')
+                # A and B share a trailing predicate. A's source segment may
+                # contain only its label; use the original common predicate.
+                if not content_segment:
+                    content_segment = ranking_question
+                local_context = replace(context, question=code+' '+content_segment)
+                ranked = bm25(rows, content_segment, counts, lengths, average, df)
                 local_ids = [cid for cid, _ in ranked if code in row_document_ids(lookup[cid])]
                 local_ids += [cid for cid in order if cid not in local_ids and code in row_document_ids(lookup[cid])]
                 closed = next((cid for cid in local_ids if _explicit_category_lookup(local_context, lookup[cid])

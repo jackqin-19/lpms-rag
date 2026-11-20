@@ -1,0 +1,40 @@
+{
+  "id": "partial-source-answer-acceptance-20261120-v1",
+  "purpose": "U-06部分可答要求；旧Q19原文摘录预期仍保留，不冒充同口径提升。逐项原文支持需人工核对。",
+  "sources": {
+    "CN107544337B": "867a5333afbc73017c3eef6abb05495dacd3f452647ed5c3db617b76ffd47b63",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b"
+  },
+  "cases": [
+    {
+      "id": "Q19",
+      "group": "partial_missing",
+      "question": "CN107544337B和CN999999999A的触发信号类别有哪些区别？",
+      "source": "CN107544337B",
+      "required_groups": [
+        [
+          "[0043]"
+        ]
+      ],
+      "allowed_modes": [
+        "本地模型生成"
+      ],
+      "answer_markers": [
+        [
+          "CN999999999A"
+        ],
+        [
+          "未",
+          "缺",
+          "不足"
+        ],
+        [
+          "控制棒"
+        ],
+        [
+          "外部干扰"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "qualifier-acceptance-20261120-v1",
+  "purpose": "既有列举题增加至少一项限定检查，原旧集不改；开发集，非独立业务样本。",
+  "sources": {
+    "CN107544337B": "867a5333afbc73017c3eef6abb05495dacd3f452647ed5c3db617b76ffd47b63",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b"
+  },
+  "cases": [
+    {
+      "id": "Q08",
+      "group": "condition_sources",
+      "question": "CN113447977A的工况信息可以包括哪些来源？",
+      "source": "CN113447977A",
+      "required_groups": [
+        [
+          "[0033]",
+          "[0105]"
+        ]
+      ],
+      "answer_markers": [
+        [
+          "至少一项",
+          "至少一種",
+          "任一",
+          "可选"
+        ]
+      ]
+    },
+    {
+      "id": "Q15",
+      "group": "exact_clause",
+      "question": "CN113447977A的[0033]讲了什么？",
+      "source": "CN113447977A",
+      "required_groups": [
+        [
+          "[0033]"
+        ]
+      ],
+      "max_evidence": 1,
+      "answer_markers": [
+        [
+          "至少一项",
+          "至少一種",
+          "任一",
+          "可选"
+        ]
+      ]
+    },
+    {
+      "id": "Q18",
+      "group": "two_documents",
+      "question": "CN107544337B有哪些触发信号类别？CN113447977A的工况信息可以包括哪些来源？",
+      "sources_allowed": [
+        "CN107544337B",
+        "CN113447977A"
+      ],
+      "required_evidence": [
+        {
+          "source": "CN107544337B",
+          "clauses": [
+            "[0043]"
+          ]
+        },
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "allowed_modes": [
+        "本地模型生成",
+        "原文摘录"
+      ],
+      "answer_markers": [
+        [
+          "至少一项",
+          "至少一種",
+          "任一",
+          "可选"
+        ]
+      ]
+    }
+  ]
+}

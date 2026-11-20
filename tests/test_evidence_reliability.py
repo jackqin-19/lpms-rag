@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -6,7 +7,7 @@ from rag_system.models.budget import estimate_tokens
 from rag_system.models.client import OpenAIChatClient, ContextBudgetExceeded, ModelClient
 from rag_system.models.streaming import Cancellation, GenerationCancelled
 from rag_system.retrieval.scope import parse_scope
-from rag_system.services.grounding import grounding_issues, strip_unprovided_expansions
+from rag_system.services.grounding import grounding_issues, strip_unprovided_expansions, normalize_quantified_list
 from rag_system.services.reference_review import claim_spans, alignment_hints
 from tests.helpers import RagTestCase
 
@@ -267,7 +268,7 @@ class ReviewChecks(RagTestCase):
         with patch.object(client,'_complete',return_value=first) as complete:
             client.generate_with_knowledge('Synthetic question',{}, {},evidence,
                 {'requested_document_ids':['LAB-2026-001'],'missing_source_locators':['missing']})
-        self.assertEqual(complete.call_count,1)
+        self.assertEqual(complete.call_count,2)
 
     def test_embedding_failure_is_visible_and_does_not_invent_a_repair(self):
         client=ModelClient(self.config)
@@ -277,3 +278,88 @@ class ReviewChecks(RagTestCase):
             answer,usage=client.generate_with_knowledge('Synthetic question',{}, {},evidence,{})
         self.assertEqual(generate.call_count,1)
         self.assertEqual(usage['reference_alignment']['status'],'unavailable')
+
+    def test_unprovided_patent_identifier_is_rejected_without_rewriting(self):
+        evidence=[{'citation':'E1','version':'CN123456789B','content':'Synthetic monitoring statement.'}]
+        self.assertTrue(grounding_issues('CN12345678B describes monitoring[E1].',evidence))
+        self.assertFalse(grounding_issues('CN123456789B describes monitoring[E1].',evidence))
+
+    def test_focused_repair_preserves_explicit_clauses_and_comparison_sources(self):
+        client=OpenAIChatClient(self.config)
+        ev=self.evidence()
+        extra={**ev[0],'citation':'E2','selection_required':True}
+        invalid={'choices':[{'message':{'content':'Unsupported reference[E99].'},'finish_reason':'stop'}]}
+        valid={'choices':[{'message':{'content':'Synthetic answer[E1].'},'finish_reason':'stop'}]}
+        with patch.object(client,'_complete',side_effect=[invalid,valid]) as complete:
+            _,usage=client.generate('Synthetic question',{}, {},ev+[extra])
+        self.assertEqual(usage['generation_evidence_citations'],['E1','E2'])
+        payload=json.loads(complete.call_args.args[0]['messages'][-1]['content'])
+        self.assertEqual(len(payload['evidence']),2)
+
+    def test_distinct_monitoring_conditions_are_not_merged(self):
+        evidence=[{'citation':'E1','content':'N-16 monitoring is not considered reliable at low power. Indications may be questionable since they are calibrated for a specific mix.'}]
+        self.assertTrue(grounding_issues('N-16在低功率或停堆后不可靠，因为低功率水平不足[E1]。',evidence))
+        self.assertTrue(grounding_issues('这导致校准失效[E1]。',evidence))
+        self.assertFalse(grounding_issues('N-16在低功率时不可靠[E1]。',evidence))
+
+    def test_shared_predicate_is_used_for_first_source_in_comparison(self):
+        self.add_document('# 模拟标题\n模型训练说明。\n# 模拟类别\n触发信号类别包括模拟信号甲、模拟信号乙两类。',
+                          version='CN123456789A',title='模拟软件测试资料')
+        evidence,_,stats=self.rag.retrieve('CN123456789A和CN999999999A的触发信号类别有哪些区别？',semantic=False)
+        self.assertTrue(evidence)
+        self.assertIn('模拟信号甲',evidence[0]['content'])
+        self.assertEqual(stats['missing_document_ids'],['CN999999999A'])
+
+    def test_partial_source_instructions_keep_original_question_and_missing_version(self):
+        client=OpenAIChatClient(self.config)
+        valid={'choices':[{'message':{'content':'Synthetic answer[E1].'},'finish_reason':'stop'}]}
+        with patch.object(client,'_complete',return_value=valid) as complete:
+            client.generate_with_knowledge('Original synthetic comparison?',{}, {},self.evidence(),
+                {'requested_document_ids':['LAB-2026-001','LAB-2026-002'],'missing_document_ids':['LAB-2026-002']})
+        messages=complete.call_args.args[0]['messages']
+        self.assertIn('本轮有部分指定资料未获取',messages[0]['content'])
+        data=json.loads(messages[-1]['content'])
+        self.assertEqual(data['question'],'Original synthetic comparison?')
+        self.assertEqual(data['retrieval_coverage']['missing_document_ids'],['LAB-2026-002'])
+
+    def test_comparison_keeps_time_limit_of_valve_sticking_condition(self):
+        evidence=[{'citation':'E1','content':'在第一时间阈值内，力矩达到阈值且阀位参数为零。'}]
+        self.assertTrue(grounding_issues('卡滞判断依据力矩达到阈值且阀位参数为零[E1]。',evidence,'比较两种系统的卡滞判断依据。'))
+        self.assertFalse(grounding_issues('卡滞判断要求在第一时间阈值内，力矩达到阈值且阀位参数为零[E1]。',evidence,'比较卡滞判断依据。'))
+
+    def test_answer_model_change_keeps_existing_vectors_and_published_sources(self):
+        import copy
+        from rag_system.application import Rag
+        self.add_document('Synthetic monitoring interval is 17 days.',version='TEST-2026-001')
+        self.rag.reindex()
+        before=[(r['id'],r['vector'],r['embed_model']) for r in self.rag.repository.published_units()]
+        changed=copy.deepcopy(self.config);changed['llm']['model']='synthetic-replacement-model'
+        replacement=Rag(changed,database=Path(self.temp.name)/'knowledge.db',client=self.client)
+        after=[(r['id'],r['vector'],r['embed_model']) for r in replacement.repository.published_units()]
+        self.assertEqual(before,after)
+        self.assertEqual(replacement.config['embedding'],self.config['embedding'])
+
+    def test_partial_answer_replaces_standalone_total_refusal_with_exact_source_gap(self):
+        from rag_system.models.client import REFUSAL
+        self.add_document('模拟软件资料：监测依据为模拟输入。',version='CN123456789A')
+        with patch.object(self.client,'generate',return_value=('Synthetic fact[E1].\n'+REFUSAL,{})):
+            result=self.rag.ask('CN123456789A和CN999999999A的监测依据是什么？')
+        self.assertIn('Synthetic fact[E1]',result['answer'])
+        self.assertNotIn(REFUSAL,result['answer'])
+        self.assertIn('CN999999999A',result['answer'])
+        self.assertEqual(result['validation']['source_coverage'],'partial')
+
+    def test_optional_source_enumeration_keeps_at_least_one_qualifier(self):
+        evidence=[{'citation':'E1','content':'模拟输入包括模拟甲、模拟乙以及模拟丙中的至少一项。'}]
+        self.assertTrue(grounding_issues('输入包括模拟甲、模拟乙以及模拟丙[E1]。',evidence))
+        self.assertFalse(grounding_issues('输入包括模拟甲、模拟乙以及模拟丙中的至少一项[E1]。',evidence))
+
+    def test_literal_optional_list_restores_only_its_own_source_qualifier(self):
+        evidence=[{'citation':'E1','content':'模拟输入包括模拟甲、模拟乙以及模拟丙中的至少一项。模拟无关说明。'}]
+        answer='模拟甲[E1]\n模拟乙[E1]\n模拟丙[E1]'
+        self.assertIn('以下信息中的至少一项',normalize_quantified_list(answer,evidence))
+        self.assertFalse(grounding_issues(normalize_quantified_list(answer,evidence),evidence))
+        unrelated='模拟甲[E1]\n模拟无关说明[E1]'
+        self.assertEqual(normalize_quantified_list(unrelated,evidence),unrelated)
+        subset='模拟甲[E1]\n模拟乙[E1]'
+        self.assertEqual(normalize_quantified_list(subset,evidence),subset)

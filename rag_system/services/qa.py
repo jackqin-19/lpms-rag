@@ -114,6 +114,9 @@ class QAService:
                                     # Keep the original refusal if the retry cannot
                                     # pass the same adapter and evidence checks.
                                     warn('history_context_retry_failed', '去除历史后的重试未采用，保留本轮资料不足说明。', 'detail')
+                            used_citations=usage.get('generation_evidence_citations')
+                            if used_citations is not None:
+                                candidates=[e for e in candidates if e['citation'] in used_citations]
                             dropped = len(evidence) - len(candidates)
                             if dropped:
                                 warn("context_reduced", f"上下文预算受限，本次使用{len(candidates)}份证据（检索共{len(evidence)}份，片段完整性另见标记）；需要更全面依据时请细化问题或查看原文。", "detail")
@@ -158,6 +161,12 @@ class QAService:
             except Exception:
                 warnings.append("模型未能组织回答，保留检索结果与资料缺口说明。")
                 notices.append({"code":"generation_fallback","message":warnings[-1],"display":"warning"})
+        if request.generate and evidence and stats.get('missing_document_ids') and re.search(r'\[E\d+\]',answer):
+            # Source availability is a retrieval fact. Do not let a generic
+            # all-or-nothing refusal contradict an already cited partial answer.
+            answer=re.sub(r'(?m)^[ \t]*'+re.escape(REFUSAL)+r'[ \t]*$', '',answer).strip()
+            answer+='\n\n未取得指定资料：'+'、'.join(stats['missing_document_ids'])+'。上文仅依据已取回资料，尚不能完成涉及缺失资料的比较。'
+            validation['source_coverage']='partial'
         if cancel:cancel.check()
         self.repository.audit_answer(request.question, evidence, mode, warnings, context.used)
         return {"answer": answer, "mode": mode, "response_kind": "assistant" if request.generate else "knowledge", "evidence": evidence, "warnings": warnings, "notices": notices,
