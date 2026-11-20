@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, heading_fragment, patent_ids, repeated_passage, row_document_ids
 from rag_system.retrieval.scope import parse_scope, PATENT, DOI
+from rag_system.retrieval.question_parts import explicit_question_parts
 
 
 def query_language(text):
@@ -129,6 +130,13 @@ class RetrievalEngine:
         queries = [("question", context.question, 1.0)]
         if requested and scope.ranking_question != context.question:
             queries.append(("source_content", scope.ranking_question, 1.0))
+        # A literal second question must not lose its topic to several nearly
+        # identical hits for the first. Explicit source/locator allocation has
+        # precedence; never mix per-document questions in a comparison.
+        question_parts = (explicit_question_parts(scope.ranking_question)
+                          if len(requested) <= 1 and not explicit_locators and not scope.unscoped_clauses else [])
+        for index, part in enumerate(question_parts, 1):
+            queries.append((f"question_part_{index}", part, 0.6))
         if context.context_query:
             queries.append(("context", context.context_query, 0.5))
         if context.prediction_query:
@@ -143,7 +151,8 @@ class RetrievalEngine:
         def merge(ranking, key, weight):
             rankings[key] = ranking
             for index, (cid, _) in enumerate(ranking[:candidate_k], 1):
-                scores[cid] += weight/(60+index)
+                if not key.startswith('question_part_'):
+                    scores[cid] += weight/(60+index)
                 reasons[cid].add(key)
 
         for kind, query, weight in queries:
@@ -151,6 +160,7 @@ class RetrievalEngine:
             lexical_ids.update(cid for cid, _ in ranking)
             merge(ranking, kind + ":keyword", weight)
         question_similarities = {}
+        semantic_succeeded = False
         if semantic and eligible:
             try:
                 vectors = self.client.embed([query for _, query, _ in queries])
@@ -165,6 +175,7 @@ class RetrievalEngine:
                     ranking = sorted((item for item in ranking if item[1] >= threshold), key=lambda item: (-item[1], item[0]))
                     dense_ids.update(cid for cid, _ in ranking)
                     merge(ranking, kind + ":semantic", weight)
+                semantic_succeeded = True
             except Exception as error:
                 warn("semantic_fallback", "语义检索失败，保留关键词检索：" + str(error)[:180])
         order = sorted(scores, key=lambda cid: (-scores[cid], cid))
@@ -233,6 +244,30 @@ class RetrievalEngine:
                     if closed:
                         closed_sources.add(code)
         protected = list(dict.fromkeys(protected))
+        part_heads, cross_part_alternatives = {}, []
+        for index, _ in enumerate(question_parts, 1):
+            key = f"question_part_{index}"
+            ranking = rankings.get(key+":keyword", [])
+            if cross_scoped:
+                ranking = rankings.get(key+":semantic", []) or ranking
+            elif semantic_succeeded:
+                dense = {cid for cid, _ in rankings.get(key+':semantic', [])[:candidate_k]}
+                ranking = [(cid, score) for cid, score in ranking if cid in dense]
+            if ranking:
+                part_heads[index] = ranking[0][0]
+                if cross_scoped and len(ranking) > 1:
+                    # Cross-language similarity can prefer a general process
+                    # description over its explicit qualification. Retain one
+                    # additional candidate for each literal question sentence.
+                    cross_part_alternatives.append(ranking[1][0])
+        if part_heads:
+            # Supplement, do not replace the full-question context: keep its
+            # anchor and strongest fused candidate before part candidates.
+            # Semantic/keyword agreement rejects weak literal filler hits,
+            # but is not proof that a passage answers the subquestion.
+            original_order = sorted(scores, key=lambda cid: (-scores[cid], cid))
+            original_heads = list(dict.fromkeys(order[:1] + original_order))[:2]
+            protected = list(dict.fromkeys(protected + original_heads + list(part_heads.values()) + cross_part_alternatives))
         order = protected + [cid for cid in order if cid not in protected]
         parents = collections.defaultdict(list)
         for row in rows:
@@ -243,6 +278,8 @@ class RetrievalEngine:
         repeated_count, focused_lookup, focused_branches, focused_inclusion = 0, False, False, False
         budget = self.config["retrieval"].get("max_evidence_chars", 1000)
         evidence_limit = self.config["retrieval"].get("top_k", 3)
+        if cross_scoped and question_parts:
+            evidence_limit += len(question_parts)
         if order and lookup[order[0]]["_source"].get("language") in ("en","bilingual"):
             budget = self.config["retrieval"].get("max_english_evidence_chars", budget)
             if requested:
@@ -289,13 +326,13 @@ class RetrievalEngine:
                 match_reasons=sorted(reasons[cid]), applicability={"unknown_fields": unknown,
                     "status": row["_source"].get("applicability_status", "unknown")})
             out.append(evidence)
-            if not explicit_locators and len(out) == 1 and not unit["clause_incomplete"] and _explicit_category_lookup(context, row):
+            if not explicit_locators and not question_parts and len(out) == 1 and not unit["clause_incomplete"] and _explicit_category_lookup(context, row):
                 focused_lookup = True
                 break
-            if not explicit_locators and len(out) == 1 and not unit["clause_incomplete"] and direct_alarm_branches(context, {**row, "content": content}):
+            if not explicit_locators and not question_parts and len(out) == 1 and not unit["clause_incomplete"] and direct_alarm_branches(context, {**row, "content": content}):
                 focused_branches = True
                 break
-            if not explicit_locators and len(out) == 1 and not unit["clause_incomplete"] and direct_inclusion(context, {**row, "content": content}):
+            if not explicit_locators and not question_parts and len(out) == 1 and not unit["clause_incomplete"] and direct_inclusion(context, {**row, "content": content}):
                 focused_inclusion = True
                 break
             if len(requested) > 1 and set(requested) <= closed_sources and all(any(
@@ -316,11 +353,18 @@ class RetrievalEngine:
                 and not item["unit_metadata"]["clause_incomplete"] for item in out)]
         if uncovered_documents or uncovered_locators:
             warn("required_evidence_uncovered", "当前证据预算或检索结果未覆盖全部指定资料/段落；返回已有原文，不生成完整结论。")
+        selected_ids = {part['id'] for item in out for part in item['unit_metadata']['parts']}
+        unselected_parts = [index for index in range(1, len(question_parts)+1)
+                            if part_heads.get(index) not in selected_ids]
+        if unselected_parts:
+            warn("question_part_candidates_unselected", "部分子问未选入独立检索候选；这不代表已有原文未覆盖这些子问，仍需逐项核对。", "detail")
         return out, warnings, {"lexical_candidates": len(lexical_ids), "semantic_candidates": len(dense_ids),
                                "vector_ready": len(eligible), "context": context.public(), "notices": notices,
                                "repeated_passages_skipped": repeated_count, "focused_category_lookup": focused_lookup,
                                "focused_condition_lookup": focused_branches,
                                "focused_inclusion_lookup": focused_inclusion,
+                               "question_part_count": len(question_parts),
+                               "unselected_question_part_indices": unselected_parts,
                                "requested_document_ids": requested, "missing_document_ids": missing,
                                "requested_source_locators": scope.clauses,
                                "heading_fragments_skipped": headings_skipped,

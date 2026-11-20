@@ -11,6 +11,101 @@ from tests.helpers import RagTestCase
 
 
 class RetrievalTests(RagTestCase):
+    def test_explicit_subquestions_keep_distinct_candidates_and_original_route(self):
+        self.config['retrieval']['top_k'] = 3
+        self.add_document('# 方法一\n模拟频谱分析采用离散傅里叶变换。\n'
+                          '# 方法二\n作为模拟示例，频谱分析采用离散傅里叶变换和快速傅里叶变换。\n'
+                          '# 设备\n模拟方案不需要额外增加中子探测器。', version='TEST2026')
+        self.rag.reindex()
+        question = 'TEST2026频谱分析采用什么方法？方案需要额外增加中子探测器吗？'
+        evidence, _, stats = self.rag.retrieve(question)
+        self.assertEqual(self.client.embed_calls[-1][0], question)
+        self.assertEqual(stats['question_part_count'], 2)
+        self.assertEqual(stats['unselected_question_part_indices'], [])
+        self.assertTrue(any('离散傅里叶变换' in e['content'] for e in evidence))
+        detector = next(e for e in evidence if '不需要额外增加' in e['content'])
+        self.assertTrue(detector['selection_required'])
+        self.assertTrue(any(reason.startswith('question_part_2:') for reason in detector['match_reasons']))
+
+    def test_subquestion_candidates_do_not_override_source_scope_or_budget(self):
+        self.config['retrieval']['top_k'] = 1
+        self.add_document('# 方法\n频谱分析采用模拟变换方法。\n# 探测器\n模拟方案不需要额外增加探测器。',
+                          version='CN123456789A')
+        other = self.add_document('模拟方案额外增加探测器，频谱分析采用另一方法。', version='CN123456788A', filename='other.md')
+        evidence, _, stats = self.rag.retrieve('CN123456789A频谱分析采用什么方法？是否需要额外增加探测器？', semantic=False)
+        self.assertEqual(len(evidence), 1)
+        self.assertFalse(any(e['doc_id'] == other['id'] for e in evidence))
+        self.assertTrue(stats['unselected_question_part_indices'])
+        self.assertIn('question_part_candidates_unselected', [n['code'] for n in stats['notices']])
+
+    def test_supplementary_part_preserves_original_fused_evidence(self):
+        self.config['retrieval']['top_k'] = 3
+        self.add_document('# 一\n模拟方法概述。\n# 二\n模拟方法的具体依据。\n# 三\n模拟设备的额外要求。')
+        rows = self.rag.repository.published_units()
+        by_content = {r['content']: r['id'] for r in rows}
+        first, second, extra = [by_content[text] for text in
+                              ('模拟方法概述。', '模拟方法的具体依据。', '模拟设备的额外要求。')]
+        def ranking(_rows, query, *_args):
+            if query == '模拟方法如何确定？': return [(first, 9)]
+            if query == '模拟设备需要什么？': return [(extra, 9)]
+            return [(first, 9), (second, 8), (extra, 1)]
+        with patch('rag_system.retrieval.engine.bm25', side_effect=ranking):
+            evidence, _, stats = self.rag.retrieve('模拟方法如何确定？模拟设备需要什么？', semantic=False)
+        self.assertEqual([e['id'] for e in evidence], [first, second, extra])
+        self.assertEqual(stats['unselected_question_part_indices'], [])
+
+    def test_cross_language_parts_keep_second_semantic_candidate_with_qualification(self):
+        self.add_document('# 甲\n模拟频谱分析采用方法甲。\n# 乙\n模拟频谱分析采用方法甲和方法乙。\n'
+                          '# 丙\n模拟流程利用已有探测器。\n# 丁\n模拟方案无需增加额外探测器。',
+                          filename='模拟资料.md', version='CN123456789A', metadata={'language': 'zh'})
+        rows = self.rag.repository.published_units()
+        vectors = {'甲': [1, 0], '乙': [.9, .3], '丙': [0, 1], '丁': [.2, .98]}
+        self.rag.repository.save_vectors(rows, [vectors[row['heading']] for row in rows], self.config['embedding']['model'])
+        with patch.object(self.client, 'embed', return_value=[[1,0], [1,0], [1,0], [0,1]]):
+            evidence, _, stats = self.rag.retrieve('CN123456789A: Which spectrum methods are used? Are additional detectors required here?')
+        self.assertEqual(stats['question_part_count'], 2)
+        qualified = next(e for e in evidence if '无需增加额外' in e['content'])
+        self.assertTrue(qualified['selection_required'])
+        self.assertEqual(len(evidence), 4)
+
+    def test_explicit_locators_and_source_comparisons_keep_existing_allocation(self):
+        self.add_document('# 一\n模拟频谱分析采用离散变换。\n# 二\n模拟方案需要额外增加探测器。',
+                          version='CN123456789A')
+        _, _, stats = self.rag.retrieve('CN123456789A的[0001]采用什么方法？方案需要探测器吗？', semantic=False)
+        self.assertEqual(stats['question_part_count'], 0)
+        _, _, stats = self.rag.retrieve('CN123456789A采用什么方法？CN123456788A是否需要额外探测器？', semantic=False)
+        self.assertEqual(stats['question_part_count'], 0)
+        self.assertEqual(stats['missing_document_ids'], ['CN123456788A'])
+
+    def test_literal_parts_do_not_split_conditions_lists_or_long_requests(self):
+        from rag_system.retrieval.question_parts import explicit_question_parts
+        self.assertEqual(explicit_question_parts('满足和不满足预设工况条件时，分别如何报警？'), [])
+        self.assertEqual(explicit_question_parts('如何分析甲、乙；丙、丁这几种信号？'), [])
+        self.assertEqual(explicit_question_parts('如何分析信号？' * 5), [])
+        self.assertEqual(explicit_question_parts('How is a spectrum computed? Are additional detectors needed?'),
+                         ['How is a spectrum computed?', 'Are additional detectors needed?'])
+
+    def test_duplicate_same_source_answer_uses_existing_single_repair(self):
+        self.add_document('# 一\n模拟信号类别为甲类。\n# 二\n模拟信号类别为甲类，另有处理说明。')
+        evidence, _, _ = self.rag.retrieve('模拟信号类别', semantic=False)
+        chat = OpenAIChatClient(self.config)
+        responses = [{'choices': [{'message': {'content': text}}]} for text in (
+            '甲类[E1]；甲类[E2]。', '甲类[E1]。')]
+        with patch('rag_system.models.client.post_json', side_effect=responses) as post:
+            answer, usage = chat.generate('模拟信号是什么类别？', {}, {}, evidence)
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(answer, '甲类[E1]。')
+        self.assertTrue(usage['answer_repair']['completed'])
+
+    def test_duplicate_check_keeps_conditions_and_source_comparisons(self):
+        from rag_system.services.grounding import grounding_issues
+        evidence = [{'citation': 'E1', 'content': '模拟甲类条件。', 'doc_id': 'source-a'},
+                    {'citation': 'E2', 'content': '模拟甲类条件。', 'doc_id': 'source-b'}]
+        self.assertFalse(grounding_issues('甲类[E1]；甲类[E2]。', evidence))
+        evidence[1]['doc_id'] = 'source-a'
+        self.assertFalse(grounding_issues('甲类[E1]；甲类[E2]。', evidence, '分别比较两段'))
+        self.assertFalse(grounding_issues('条件甲为甲类[E1]；条件乙为甲类[E2]。', evidence))
+
     def test_exact_question_keyword_hit_survives_below_dense_threshold(self):
         exact = self.add_document("传感器峰值与阀门动作需要联合核查。", filename="exact.md")
         other = self.add_document("传感器峰值可供参考。", filename="generic.md")
@@ -211,6 +306,17 @@ class RetrievalTests(RagTestCase):
         data = json.loads(post.call_args.args[1]['messages'][-1]['content'])
         self.assertEqual(data['retrieval_coverage'], {})
         self.assertEqual(data['question'], '模拟问题')
+
+    def test_missing_part_candidate_is_not_sent_as_missing_evidence(self):
+        self.add_document('模拟完整原文同时说明甲方法和乙设备。')
+        evidence, _, _ = self.rag.retrieve('模拟完整原文', semantic=False)
+        chat = OpenAIChatClient(self.config)
+        with patch('rag_system.models.client.post_json', return_value={'choices': [{'message': {
+                'content': '模拟完整原文同时说明甲方法和乙设备[E1]。'}}]}) as post:
+            chat.generate_with_knowledge('甲方法和乙设备？', {}, {}, evidence,
+                                         {'unselected_question_part_indices': [2]})
+        data = json.loads(post.call_args.args[1]['messages'][-1]['content'])
+        self.assertEqual(data['retrieval_coverage'], {})
 
     def test_reference_only_lines_are_rejected_instead_of_treating_them_as_claim_support(self):
         self.add_document("报警核查需要查看原件。")

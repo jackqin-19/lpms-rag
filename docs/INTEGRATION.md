@@ -152,3 +152,7 @@ question支持已登记报告代码的完整排版变体及NRC RIS/IN编号，�
 最终补充：生成已有依据且部分指定资料缺失时，validation.source_coverage可为partial。系统仅替换单独成行的统一全部拒答模板，并追加检索确认的缺失资料编号；不改写专业结论。没有依据时仍可完整拒答。单来源逐字枚举如覆盖原文同一可选集合的全部选项，可恢复该原文“至少一项”限定；不对释义、混合来源或集合子集自动加条件。新增限定检查不构成完整语义审定。
 
 继续修正：focus_sentences、translation_terms仅为模型文本输入中的可选阅读/译词提示，原文保留；没有新增HTTP请求必填字段、存储格式或目标模型结构化输出要求。详情及未通过项见ANSWER_BOUNDARIES_20261120.md。
+
+多子问补检索兼容补充：stats可新增question_part_count与unselected_question_part_indices（从1起），仅记录字面子问候选的选择，既不证明覆盖，也不证明原文缺失。match_reasons可含question_part_1:keyword/semantic等来源；question_part_candidates_unselected通知用于核对选择情况。必要候选沿用selection_required及原文预算回退。请求参数、知识格式、索引和数据库不变，无迁移，无模型工具调用要求。详见QUESTION_COVERAGE_20261120.md。
+
+该通知仅在详情显示，候选未选入的统计不传给模型当作资料缺口。跨语言指定来源的多子问可各保留第二语义候选，最多在原top_k上增加子问数，字符预算不变；只表示更多候选进入核对，不是相关性或结论正确保证。

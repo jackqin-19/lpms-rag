@@ -1,0 +1,9 @@
+suite,case,automatic_result,source_locations,development_review,professional_acceptance
+fresh-four-domains-20261120-v1,N01,passed,CN110532836B:[0052],已核对两项算法和引用；未补因果解释,未专业签收
+fresh-four-domains-20261120-v1,N02,passed,CN110532836B:[0038],同一类别重复回答已走单次修复；最终单句和实际证据对应,未专业签收
+fresh-four-domains-20261120-v1,N03,passed,CN111664083B:[0029];CN111664083B:[0039],逐页核对原PDF第7及8页；分别引用不同表述而不猜原因或统一编码,未专业签收
+fresh-four-domains-20261120-v1,N04,passed,CN111664083B:[0038],手册和传感器参数来源恢复；没有新增本机组定值；未以候选缺失推断证据缺失,未专业签收
+fresh-four-domains-20261120-v1,N05,passed,CN114526865A:[0060];CN114526865A:[0027],趋势判断与引用相符；仍有公式及相似原段复述；不推广到全部阀门,未专业签收
+fresh-four-domains-20261120-v1,N06,passed,CN114526865A:[0028],标准用途和大小关系有出处；没有编造数值,未专业签收
+fresh-four-domains-20261120-v1,N07,passed,CN116525160A:[0036];CN116525160A:[0003],两个子问实际支持段均取回；探测器结论引用由错误频谱段改为明确原段,未专业签收
+fresh-four-domains-20261120-v1,N08,passed,CN116525160A:[0023],极值类型和位置对应原段；候选选择统计未当作语义覆盖判断,未专业签收

@@ -1,5 +1,7 @@
 # 固定问题与迭代检查
 
+2026-11-20新增[fresh_four_domains_v1.json](evaluation/fresh_four_domains_v1.json)：从另外4份现有专利拟8题，首次运行前冻结，运行后属开发集；未证明与旧题完全独立，不作专业准确率。多子问漏证据、重复回答、回归退步及最终记录见[本轮复核](QUESTION_COVERAGE_20261120.md)。自研模型预留16题未运行、未调预期。
+
 2026-11-18后续扩库已新增[四方向8题冻结开发检查](evaluation/public_batch_20261118.json)，执行结果与保留错例见[入库记录](PUBLIC_COLLECTION_20261118.md)。原26题继续用于回归；扩库后的快照不得与原小库直接作效果提升比较。
 
 当前为本机开发回归，不是项目验收。默认问题集为[public_patents_v2.json](evaluation/public_patents_v2.json)，26题，保留[第一版12题](evaluation/public_patents_v1.json)并增加14个主动设计的变体；绑定两份公开专利的原件SHA、必要段号和关键跨页页码。问题已用于调优，不作为独立保留集报告准确率。原项目28条待验证业务问题仍未完成专业资料绑定，不因本次检查自动改为已通过。

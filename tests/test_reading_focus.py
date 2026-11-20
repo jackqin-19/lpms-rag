@@ -54,6 +54,8 @@ class ReadingFocusTests(unittest.TestCase):
         evidence=[{'citation':'E1','content':'N-16 monitoring is not considered reliable at low power since lower levels of N-16 are available to trigger detector response.'}]
         self.assertTrue(grounding_issues('N-16水平不足以触发探测器[E1]。',evidence))
         self.assertTrue(grounding_issues('N-16无法有效触发探测器[E1]。',evidence))
+        self.assertTrue(grounding_issues('N-16水平较低，难以触发探测器响应[E1]。',evidence))
+        self.assertTrue(grounding_issues('N-16水平较低，很难有效触发探测器响应[E1]。',evidence))
         self.assertFalse(grounding_issues('N-16水平较低，低功率监测不可靠[E1]。',evidence))
         self.assertFalse(grounding_issues('不能据此说明N-16无法触发探测器[E1]。',evidence))
 

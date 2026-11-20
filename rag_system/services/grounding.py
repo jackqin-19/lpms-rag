@@ -64,6 +64,22 @@ def normalize_quantified_list(answer, evidence):
 def grounding_issues(answer, evidence, question=''):
     by_id = {e['citation']: e['content']+'\n'+e.get('location','')+'\n'+e.get('version','') for e in evidence}
     issues = []
+    # Only identical adjacent cited wording from a single known document.
+    # Similar meanings, different conditions, cross-source comparisons and
+    # explicit passage comparisons must never be collapsed by this check.
+    document_ids_for_check = {e.get('doc_id') for e in evidence}
+    if (len(document_ids_for_check) == 1 and None not in document_ids_for_check
+            and not re.search(r'比较|对比|分别|差异|区别|compare|difference', question, re.I)):
+        previous = ''
+        for sentence in re.split(r'[。；;\n]', answer):
+            text = re.sub(r'\[E\d+\]', '', sentence).strip()
+            if re.search(r'\[E\d+\]', sentence) and text:
+                if text == previous:
+                    issues.append('相邻结论逐字重复，请依据原文只回答一次，不按相似段落重复列举')
+                    break
+                previous = text
+            elif text:
+                previous = ''
     from rag_system.retrieval.scope import document_ids
     known=set(document_ids(question))
     for item in evidence:
@@ -136,9 +152,9 @@ def grounding_issues(answer, evidence, question=''):
                     issues.append(scope_note)
         if (re.search(r'N[- ]?16',text,re.I) and re.search(r'lower levels',source,re.I)
                 and re.search(r'not considered reliable',source,re.I)
-                and re.search(r'(?:不足以|无法|不能)(?:有效|可靠|正常)?触发|cannot (?:trigger|activate)|unable to trigger',text,re.I)
+                and re.search(r'(?:不足以|无法|不能|难以|难于|很难)(?:有效|可靠|正常)?触发|cannot (?:trigger|activate)|unable to trigger',text,re.I)
                 and not re.search(r'不能(?:说明|表示|据此)|不代表|不意味着|并非|未说明|不等于',text)):
-            issues.append('请保留原文能够支持的判断：N-16水平较低，低功率监测不可靠。探测器是否仍会产生响应，原文没有给出绝对结论')
+            issues.append('低功率项只陈述原文事实：N-16水平较低，监测不可靠。其他工况单独依据对应原句陈述，保持简短')
         if re.search(r'N[- ]?16',text,re.I) and re.search(r'低功率.{0,8}(?:或|和|及).{0,8}(?:停堆|跳闸)[^。；\n]{0,60}(?:因为|由于|原因|不足|水平)',text):
             if re.search(r'not considered reliable at low power',source,re.I):
                 issues.append('低功率与停堆是不同条件，请分别按对应原句解释，不能共用低功率原因')
