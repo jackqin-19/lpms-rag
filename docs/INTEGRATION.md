@@ -150,3 +150,5 @@ question支持已登记报告代码的完整排版变体及NRC RIS/IN编号，�
 2026-11-20兼容补充：stats.usage.generation_evidence_citations为一次修复实际送入生成的引用编号。QA据此返回实际采用的evidence，保留原citation，不重新编号，retrieved_evidence_count仍表示初取数量；缩减说明仍用context_reduced。缺失部分来源不再阻止已取证据的单次拒答重试，缺口仍传给模型。未增加请求必填字段、数据库表或模型工具协议。修复usage不是所有推理尝试的总费用。可独立运行scripts/check_answer_model.py；配置切换步骤见PRE_MODEL_DELIVERY_20261120.md。
 
 最终补充：生成已有依据且部分指定资料缺失时，validation.source_coverage可为partial。系统仅替换单独成行的统一全部拒答模板，并追加检索确认的缺失资料编号；不改写专业结论。没有依据时仍可完整拒答。单来源逐字枚举如覆盖原文同一可选集合的全部选项，可恢复该原文“至少一项”限定；不对释义、混合来源或集合子集自动加条件。新增限定检查不构成完整语义审定。
+
+继续修正：focus_sentences、translation_terms仅为模型文本输入中的可选阅读/译词提示，原文保留；没有新增HTTP请求必填字段、存储格式或目标模型结构化输出要求。详情及未通过项见ANSWER_BOUNDARIES_20261120.md。

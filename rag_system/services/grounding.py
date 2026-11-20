@@ -122,15 +122,23 @@ def grounding_issues(answer, evidence, question=''):
         refs=re.findall(r'E\d+',answer[claim['start']:claim['end']])
         source='\n'.join(by_id.get(ref,'') for ref in refs)
         text=claim['text']
+        scope_note='请按原文陈述无需进一步行动的对象和范围，不作超出原文的范围概括'
+        if re.search(r'will continue|仍将继续|继续开展',source,re.I):
+            scope_note='请按原文分别陈述无需进一步行动的对象和范围，以及继续分析的对象和范围；两者不能合并'
         if re.search(r'no further action[\s\S]*analys',source,re.I):
             for statement in re.finditer(r'分析不再需要|不再需要[^。]{0,30}分析',text):
                 prefix=text[max(0,statement.start()-20):statement.start()]
                 if not re.search(r'(?:不|未|并非)(?:能|足以)?(?:表示|意味着|代表|说明|证明|认定)\s*$',prefix):
-                    issues.append('把不需进一步行动扩大为不需开展分析')
+                    issues.append(scope_note)
             for statement in re.finditer(r'(?:no (?:longer )?need|eliminates? the need)[^.]{0,80}(?:perform|conduct|carry out)[^.]{0,80}analys',text,re.I):
                 prefix=text[max(0,statement.start()-20):statement.start()]
                 if not re.search(r'\b(?:not|never|cannot)\s*$',prefix,re.I):
-                    issues.append('把无需进一步行动扩大为无需开展分析，请保留原文行动范围')
+                    issues.append(scope_note)
+        if (re.search(r'N[- ]?16',text,re.I) and re.search(r'lower levels',source,re.I)
+                and re.search(r'not considered reliable',source,re.I)
+                and re.search(r'(?:不足以|无法|不能)(?:有效|可靠|正常)?触发|cannot (?:trigger|activate)|unable to trigger',text,re.I)
+                and not re.search(r'不能(?:说明|表示|据此)|不代表|不意味着|并非|未说明|不等于',text)):
+            issues.append('请保留原文能够支持的判断：N-16水平较低，低功率监测不可靠。探测器是否仍会产生响应，原文没有给出绝对结论')
         if re.search(r'N[- ]?16',text,re.I) and re.search(r'低功率.{0,8}(?:或|和|及).{0,8}(?:停堆|跳闸)[^。；\n]{0,60}(?:因为|由于|原因|不足|水平)',text):
             if re.search(r'not considered reliable at low power',source,re.I):
                 issues.append('低功率与停堆是不同条件，请分别按对应原句解释，不能共用低功率原因')
