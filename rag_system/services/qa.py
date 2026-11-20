@@ -124,6 +124,10 @@ class QAService:
                             mode = "本地模型生成"
                             stats["generation_evidence_count"] = len(evidence)
                             validation["reference_ids"] = "checked" if re.search(r"\[E\d+\]",answer) else "not_applicable"
+                            partial = usage.get('answer_partial_fallback', {})
+                            if partial.get('used'):
+                                validation['answer_completeness'] = 'partial'
+                                warn('partial_answer_retained', '本次只保留部分回答；其余解释未采用，请结合标出的原文继续核对。')
                             alignment=usage.get('reference_alignment',{})
                             if alignment:
                                 validation['reference_alignment']=alignment['status']

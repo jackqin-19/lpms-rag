@@ -10,6 +10,7 @@ from rag_system.models.budget import estimate_tokens
 from rag_system.models.reading_focus import reading_focus, translation_terms
 from rag_system.services.grounding import grounding_issues, normalize_quantified_list, strip_unprovided_expansions, normalize_citations
 from rag_system.services.reference_review import claim_spans, alignment_hints
+from rag_system.services.answer_parts import compact_repeated_claims, recover_independent_blocks
 
 REFUSAL='资料不足：现有证据未包含该问题的答案，无法据此给出工程结论。'
 
@@ -23,6 +24,15 @@ class ContextBudgetExceeded(RuntimeError):
 
 class AnswerValidationError(RuntimeError):
     """A rejected draft may be repaired once against the same evidence."""
+
+    def __init__(self, message, draft='', usage=None):
+        super().__init__(message)
+        self.draft = draft
+        self.usage = usage or {}
+
+
+class AnswerStyleError(AnswerValidationError):
+    """Optional shortening of a draft that passed the current textual checks."""
 
 def post_json(url, payload, key='', timeout=240):
     request = urllib.request.Request(url, json.dumps(payload, ensure_ascii=False).encode('utf-8'),
@@ -120,7 +130,7 @@ class OpenAIChatClient:
                              named_complete=named_complete, **kwargs)
 
     def generate(self, question, conditions, signal_facts, evidence, retrieval_stats=None, history=None, on_delta=None, cancel=None, named_complete=False):
-        def repair(note):
+        def repair(note, allow_partial=True):
             if cancel:cancel.check()
             # Only supplementary whole passages from one source can be removed.
             # Explicit requested clauses and every source in a comparison survive.
@@ -130,12 +140,42 @@ class OpenAIChatClient:
                 focused=[e for i,e in enumerate(evidence) if i<limit or e.get('selection_required')]
             coverage=dict(retrieval_stats or {})
             if len(focused)<len(evidence):coverage['supplementary_passages_omitted']=True
-            answer,usage=self._generate_once(question,conditions,signal_facts,focused,coverage,
-                history,None,cancel,repair_note=note)
+            try:
+                answer,usage=self._generate_once(question,conditions,signal_facts,focused,coverage,
+                    history,None,cancel,repair_note=note)
+            except AnswerStyleError as concise:
+                if cancel:cancel.check()
+                if not allow_partial:raise
+                # The factual/format repair passed its current checks. A
+                # remaining style preference must not discard that answer.
+                return concise.draft, {**concise.usage,
+                    'generation_evidence_citations': [e['citation'] for e in focused],
+                    'answer_compaction': {'concise_repair': 'not_adopted'},
+                    'answer_repair': {'attempted': True, 'completed': True}}
+            except AnswerValidationError as failed_repair:
+                if cancel:cancel.check()
+                if not allow_partial:raise
+                # No further inference and no sentence rewriting. Try only
+                # the structurally checked second draft; never combine drafts.
+                recovered = recover_independent_blocks(failed_repair.draft, focused, question)
+                if not recovered:raise
+                answer, partial = recovered
+                return answer, {**failed_repair.usage, 'answer_partial_fallback': partial,
+                    'generation_evidence_citations': [e['citation'] for e in focused],
+                    'answer_repair': {'attempted': True, 'completed': False}}
             return answer,{**usage,'generation_evidence_citations':[e['citation'] for e in focused],
                            'answer_repair':{'attempted':True,'completed':True}}
         try:
             answer,usage=self._generate_once(question,conditions,signal_facts,evidence,retrieval_stats,history,on_delta,cancel)
+        except AnswerStyleError as style:
+            try:
+                return repair(str(style), allow_partial=False)
+            except GenerationCancelled:raise
+            except Exception:
+                # A style request must not turn an otherwise usable answer
+                # into raw evidence, a partial answer, or another retry loop.
+                return style.draft, {**style.usage, 'answer_compaction': {'concise_repair': 'not_adopted'},
+                    'answer_repair': {'attempted': True, 'completed': False}}
         except AnswerValidationError as error:
             return repair(str(error))
         if answer==REFUSAL and evidence and named_complete:
@@ -170,6 +210,8 @@ class OpenAIChatClient:
         system += '用中文回答。' if re.search(r'[\u4e00-\u9fff]',question) else 'Answer in English.'
         if '至少一项限定' in repair_note:
             system += '本次修复直接引用含“至少一项”的完整原句并添加对应引用，不改写该句。'
+        if repair_note.startswith('精简建议'):
+            system += '本次仅用一到两句直接回答所问判断，必要条件与例外完整保留；省略推导与重复背景。'
         english_sources = bool(evidence) and all(e.get("source_metadata",{}).get("language") in ("en","bilingual") for e in evidence)
         documents = {}
         source = []
@@ -257,9 +299,19 @@ class OpenAIChatClient:
             raise AnswerValidationError('引用编号单独成行，未紧跟实际结论，返回原文供核对')
         if answer != REFUSAL and (not refs or not refs <= valid):
             raise AnswerValidationError('模型未提供有效引用，已拒绝将其作为带依据的回答')
+        answer, repeated = compact_repeated_claims(answer, evidence, question)
+        if repeated:
+            response.setdefault('usage', {})['answer_compaction'] = {'removed_exact_duplicates': repeated}
         issues = grounding_issues(answer,evidence,question) if answer != REFUSAL else []
+        unrequested_formula = (len({e['doc_id'] for e in evidence}) == 1 and
+                not re.search(r'公式|推导|计算|表达式|方程|变量|参数|大小|定义|原文|原句|逐字|摘录|formula|equation|deriv|calculat|quote|verbatim',question,re.I) and
+                len(re.findall(r'Δ[A-Za-z]|\|Δ|\b[A-Za-z]\(\s*[A-Za-z]\d', answer)) >= 3)
         if issues:
-            raise AnswerValidationError('原文对照提示：'+'；'.join(issues)+'；保留原文供核对')
+            raise AnswerValidationError('原文对照提示：'+'；'.join(issues)+'；保留原文供核对',
+                                       draft=answer, usage=response.get('usage', {}))
+        if unrequested_formula:
+            raise AnswerStyleError('精简建议：本题未要求公式推导，请只陈述所问条件、趋势和对应结论，保留限定，省略额外长公式和重复背景',
+                                   draft=answer, usage=response.get('usage', {}))
         return answer,response.get('usage',{})
 
 
@@ -279,6 +331,8 @@ class ModelClient:
         answer,usage=self.chat.generate_with_knowledge(question,conditions,facts,evidence,stats,**kwargs)
         if answer==REFUSAL or len(evidence)<2:return answer,usage
         def inspect(text):
+            partial=usage.get('answer_partial_fallback',{})
+            if partial.get('used'):text=text[:partial['retained_text_chars']]
             claims=claim_spans(text)
             vectors=self.embed([c['text'] for c in claims]+[e['content'] for e in evidence])
             return alignment_hints(text,evidence,claims,vectors)

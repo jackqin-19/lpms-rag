@@ -109,7 +109,9 @@ def grounding_issues(answer, evidence, question=''):
         # Negated claims can correctly say a document does not establish a
         # quantity; do not treat that as an assertion of a new numeric fact.
         if not re.search(r'未(?:提供|说明|规定)|不能|无法|不代表|不一定|并非', text):
-            pattern = r'(?<![A-Za-z0-9.])\d+(?:\.\d+)?(?:\s*[%％])?(?![\d.])'
+            # A sentence-final period is punctuation, not a decimal suffix.
+            # Still forbid matching only the integer part of a decimal.
+            pattern = r'(?<![A-Za-z0-9.])\d+(?:\.\d+)?(?:\s*[%％])?(?!\d|\.\d)'
             def canonical(value):
                 return re.sub(r'\s','',value).replace('％','%').lstrip('0') or '0'
             # Alphanumeric labels such as GSI-23 and N-16 are identifiers,
