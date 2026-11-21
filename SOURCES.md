@@ -56,3 +56,5 @@ Python直依赖见requirements.txt，安装环境快照见requirements-lock.txt�
 新增两份英文公开原件来自DOE OSTI，仅形成待核对草稿；IAEA NP-T-1.2版权条件未满足，不收录全文。相关原始链接、适用限制与真实状态见[公开资料计划](docs/OPEN_LITERATURE_PLAN.md)。
 
 0.4新增Markdown运行依赖后，2026-11-19执行npm audit --omit=dev，报告0项运行依赖告警；不改变上述指定Vite开发依赖的版本与已知限制。Markdown不执行HTML，也不自动加载模型输出的远程图片。全部实际版本锁在package-lock，正式离线分发仍需保留实际包的许可证。
+
+2026-11-21中文资料补充：[上海交通大学学报2022综述原HTML](https://xuebao.sjtu.edu.cn/article/2022/1006-2467/1006-2467-56-3-267.shtml)；[期刊CC BY 4.0政策](https://xuebao.sjtu.edu.cn/CN/column/column2026.shtml)。21段原文选取、作者署名、处理改动、原件及政策指纹均留存，见[本轮台账](docs/registers/public_batch_20261121.csv)和[实际范围](docs/RESOURCE_CONTEXT_20261121.md)。未以题录或许可政策正文计入十万字。

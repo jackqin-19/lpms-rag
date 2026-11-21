@@ -14,6 +14,7 @@ import {
 } from "antd";
 import Icon from "../components/Icon";
 import AnswerMarkdown from "../components/AnswerMarkdown";
+import SourcePageLinks from "../components/SourcePageLinks";
 import { domains } from "../lib/catalog";
 
 const phases = {
@@ -149,7 +150,7 @@ export default function Ask({ chat, status, openDetail }) {
       </div>
       {selected?.result?.mode === "原文摘录" && (
         <div className="evidence-note warning">
-          本次保留原文摘录，请直接核对资料。
+          {selected?.generate === false ? "本次仅检索原文，未调用回答模型。" : "本次保留原文摘录，请直接核对资料。"}
         </div>
       )}
       {evidence.length ? (
@@ -179,6 +180,8 @@ export default function Ask({ chat, status, openDetail }) {
               </button>
               <div className="source-location">{e.location}</div>
               <p>{e.content}</p>
+              {e.unit_metadata?.context_included && <div className="source-location">已合并必要原文上下文，出处分别保留</div>}
+              <SourcePageLinks evidence={e} />
               <div className="source-actions">
                 <button onClick={() => openDetail(e.doc_id)}>查看资料</button>
                 <a
@@ -484,7 +487,7 @@ export default function Ask({ chat, status, openDetail }) {
                           : "未查知识库"}
                       </span>
                     </div>
-                    {t.status === "completed" && t.result?.mode === "原文摘录" && (
+                    {t.status === "completed" && t.generate !== false && t.result?.mode === "原文摘录" && (
                       <div className="turn-notice">
                         本轮保留检索原文，尚未形成完整回答。可点击引用核对，或分别提出子问题。
                       </div>

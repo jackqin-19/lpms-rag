@@ -2535,3 +2535,7 @@ svg {
     font-size: 13px;
   }
 }
+/* Original-page references stay compact within the evidence column. */
+.source-related-pages { margin: 12px 0; font-size: 12px; color: #64748b; }
+.source-related-pages summary { cursor: pointer; color: #207b73; padding: 4px 0; }
+.source-related-pages .source-actions { flex-wrap: wrap; row-gap: 8px; margin: 8px 0; }

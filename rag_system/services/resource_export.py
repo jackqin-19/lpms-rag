@@ -13,6 +13,7 @@ import shutil
 from itertools import groupby
 
 from rag_system.documents.source_checks import SourceIndex, attachment_mentions
+from rag_system.documents.resource_context import attach_context
 
 SCHEMA = 'knowledge-resource-package.v1'
 RULES = '524-candidate-count.v1'
@@ -139,9 +140,14 @@ def assemble_resources(snapshot, originals_root, reviews=None):
         if BOILERPLATE.search(content): exclusion.append('legal_or_generic_software_boilerplate')
         if check['status'] not in ('matched', 'manually_compared'): exclusion.append('original_text_check_pending')
         if any(row['metadata'].get('source_incomplete') for row in members): exclusion.append('incomplete_source_fragment')
+        if any(row['metadata'].get('retrieval_status')=='withheld' for row in members):
+            exclusion.extend(reason for row in members for reason in row['metadata'].get('resource_review',{}).get('withheld_reasons',[])
+                             if reason not in exclusion)
         issues = [item for item in reviews.get('source_issues', []) if item.get('original_sha256') == doc['sha256']
                   and metadata.get('clause') in item.get('clauses', [])]
-        if issues: exclusion.append('source_internal_difference_pending_review')
+        if issues: exclusion.append('source_internal_difference_pending_review' if all(
+            issue.get('issue_type') in ('source_internal_difference','synthetic_difference_pending_review') for issue in issues)
+            else 'source_content_issue_pending_review')
         identity = revision+'\0'+parent+'\0'+str(auxiliary)
         if run_start is not None: identity += '\0run:'+str(run_start)
         uid = 'K'+digest(identity.encode())[:24]
@@ -155,6 +161,9 @@ def assemble_resources(snapshot, originals_root, reviews=None):
         resources.append({'unit_id': uid, 'content': content, 'source_revision_id': revision,
             'source_id': doc['source_id'], 'source_code': doc['version'], 'sequence': members[0]['sequence'],
             'parent_id': parent, 'member_unit_ids': [row['id'] for row in members],
+            'member_sequences':[row['sequence'] for row in members],
+            'registered_context_requirements':metadata.get('context_requirements',[]),
+            'registered_context_review':metadata.get('context_review','not_recorded'),
             'content_sha256': content_hash, 'source_locator': {'original_sha256': doc['sha256'], 'pdf_pages': pages,
                 'clause': metadata.get('clause', ''), 'locations': [row['location'] for row in members],
                 **check.get('resolved_locator', {})},
@@ -192,6 +201,7 @@ def assemble_resources(snapshot, originals_root, reviews=None):
                 item['relations'].append({'type': 'mentions_document', 'document_code': code,
                     'target_source_revision': targets[0] if len(targets)==1 else None,
                     'resolution': 'registered_version' if len(targets)==1 else 'outside_package_or_ambiguous'})
+    attach_context(resources, docs, reviews)
     return resources, docs, indices
 
 
@@ -282,6 +292,8 @@ def write_resource_package(snapshot, originals_root, output, reviews=None):
         'registered_qualified_source_count': sum(bool(doc.get('qualified')) for doc in docs.values()),
         'professional_acceptance': 'not_recorded', 'professionally_accepted_han': 0,
         'source_check_statuses': dict(Counter(row['source_text_check']['status'] for row in resources)),
+        'context_review_views':sum('context_dependency_review' in row['quality_flags'] for row in resources),
+        'context_linked_units':sum(bool(row['required_context']) for row in resources),
         'attachment_references': sum(len(row['attachment_references']) for row in resources),
         'unresolved_attachment_references': sum(ref['status']=='unresolved' for row in resources for ref in row['attachment_references']),
         'attachment_records': len(attachment_records), 'source_page_files': len(page_files),
@@ -300,6 +312,22 @@ def write_resource_package(snapshot, originals_root, output, reviews=None):
         'quality_flags': ';'.join(sorted(set(row['quality_flags']))), 'professional_review': 'pending',
         'reviewer': '', 'review_basis': '', 'decision': ''} for i,row in enumerate(resources)],
         ['unit_id','source_code','text_check','candidate_han','quality_flags','professional_review','reviewer','review_basis','decision'])
+    review_lines=['# 上下文对照目录', '', '正文保持原文；相邻段只是阅读线索，不自动证明指代已解决。已登记的补充段属于开发原文结构对照，不是专业签收。', '']
+    resource_map={row['unit_id']:row for row in resources}
+    for row in resources:
+        if 'context_dependency_review' not in row['quality_flags']:continue
+        context_ids=list(dict.fromkeys(row['required_context']+row['adjacent_context']))
+        target=output/'review/context'/(row['unit_id']+'.md');target.parent.mkdir(parents=True,exist_ok=True)
+        lines=['# '+row['source_code']+' '+row['source_locator'].get('clause',''), '',
+               '状态：'+row['context_review']+'；独立语义未自动审定。','', '## 当前原文', '',row['content'],'']
+        for uid in context_ids:
+            other=resource_map[uid];doc=docs[other['source_revision_id']]
+            lines.extend(['## '+('已登记补充原文' if uid in row['required_context'] else '相邻阅读线索')+' '+other['source_locator'].get('clause',''),
+                          '',other['content'],'','出处：'+'；'.join(other['source_locator']['locations']),
+                          '[原件](../../'+doc['original_relative_path']+')',''])
+        target.write_text('\n'.join(lines),encoding='utf-8')
+        review_lines.append(f'- [{row["source_code"]} {row["source_locator"].get("clause", "")}](context/{row["unit_id"]}.md) · '+row['context_review'])
+    (output/'review/上下文对照目录.md').write_text('\n'.join(review_lines)+'\n',encoding='utf-8')
     for revision, doc in docs.items():
         for category in ('zh', 'references', 'excluded'):
             chosen = [row for row in resources if row['source_revision_id']==revision and (
@@ -346,6 +374,9 @@ def write_resource_package(snapshot, originals_root, output, reviews=None):
             'knowledge_role':'依据原件章节/表格结构分类，不是专业语义审定',
             'subject_entities':'正文逐字实体提及及位置；不推断隐含因果或适用性','domain':'沿用资料登记方向',
             'relations':'来源、原文相邻、字面重复及明确文献提及；不能当作工程逻辑证明',
+            'required_context':'同版本、经开发原文结构对照的必要补充单元；不是生成的解释',
+            'adjacent_context':'仅相邻阅读线索，不能自动当作已核对指代关系',
+            'context_review':'开发原文结构对照与独立语义/专业签收分别保留',
             'attachment_references':'原文标签到原件页/节点；未定位和外部载荷缺口保留',
             'count_eligibility':'candidate是待审候选，excluded必须有理由；都不表示已合格',
             'review_status':'本批全部professional_review_pending','applicability':'未知设备、工况为null，不是通配适用'},
@@ -357,6 +388,7 @@ def write_resource_package(snapshot, originals_root, output, reviews=None):
         '## 使用顺序', '', '1. 查看knowledge/zh中的中文正文；外文参考与排除项分别在references、excluded目录。',
         '2. 对照originals、metadata中的来源定位和attachments中的原件页，填写review中的核对表。',
         '3. count_ledger.csv只统计指定正文content，不统计本说明、题名、元数据、外文或排除项。',
+        '[上下文对照目录](review/上下文对照目录.md)保留当前段及相邻原文，已登记补充段与普通阅读线索分开。',
         '4. 审校表填写后另存副本；本包manifest记录冻结文件指纹，改动后需要形成新版本，不能沿用旧完整性结果。', '',
         '## 边界', '', '原文图表标签定位不是图表内容已审定；未定位项和XML外部图片载荷缺口明确保留。',
         '关系仅为来源、分段及相邻上下文；实体标注只来自正文逐字提及，不自动推断故障因果或适用条件。',
@@ -410,6 +442,9 @@ def verify_package(output):
         if digest(row['content'].encode())!=row['content_sha256']: raise ValueError('知识正文指纹不一致')
         for relation in row['relations']:
             if relation.get('target_unit_id') and relation['target_unit_id'] not in by_id: raise ValueError('知识关联目标不存在')
+        for uid in row.get('required_context',[])+row.get('adjacent_context',[]):
+            target=next((item for item in metadata if item['unit_id']==uid),None)
+            if not target or target['source_revision_id']!=row['source_revision_id']:raise ValueError('上下文必须来自同一版本的原文')
         for entity in row['subject_entities']:
             if row['content'][entity['start']:entity['end']]!=entity['surface']: raise ValueError('实体不是正文逐字提及')
     summary = json.loads((root/'metadata/summary.json').read_text(encoding='utf-8'))

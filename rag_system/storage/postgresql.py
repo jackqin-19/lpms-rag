@@ -55,10 +55,11 @@ class PostgreSQLRepository:
 
     def documents(self, embed_model):
         rows = Revision.objects.select_related('source').annotate(chunks=Count('units'),
+            withheld_chunks=Count('units',filter=Q(units__metadata__retrieval_status='withheld')),
             embedded=Count('units',filter=Q(units__vector__isnull=False,units__embed_model=embed_model))).order_by('-sequence')
         result=[]
         for row in rows:
-            item=self._document(row);item.pop('body');item.update(chunks=row.chunks,embedded=row.embedded);result.append(item)
+            item=self._document(row);item.pop('body');item.update(chunks=row.chunks,embedded=row.embedded,withheld_chunks=row.withheld_chunks);result.append(item)
         return result
 
     def document(self, revision_id):

@@ -10,6 +10,7 @@ from rag_system.services.resource_export import (
     assemble_resources, count_ledger, digest, json_bytes, seal_package, verify_package, write_resource_package,
 )
 from scripts.prepare_knowledge_source import prepare
+from rag_system.services.resource_sync import build_sync_plan
 
 
 class ResourceExportTests(unittest.TestCase):
@@ -173,6 +174,39 @@ class ResourceExportTests(unittest.TestCase):
     def test_duplicate_source_positions_are_not_reordered_or_merged(self):
         snapshot=self.fixture();snapshot['units'][1]['sequence']=0
         with self.assertRaisesRegex(ValueError,'顺序'):assemble_resources(snapshot,self.originals)
+
+    def test_sync_plan_withholds_defects_but_keeps_foreign_reference_available(self):
+        snapshot=self.fixture(['模拟阀门需要核对原文。','模拟资料的保护范围另行界定。'],language='en')
+        package=self.root/'sync';write_resource_package(snapshot,self.originals,package);seal_package(package)
+        before=copy.deepcopy(snapshot);plan=build_sync_plan(package,snapshot)
+        self.assertEqual(plan['sources'][0]['units'][0]['metadata']['retrieval_status'],'active')
+        self.assertEqual(plan['sources'][0]['units'][1]['metadata']['retrieval_status'],'withheld')
+        self.assertFalse(plan['sources'][0]['units'][0]['metadata']['resource_review']['professional_acceptance'])
+        self.assertEqual(snapshot,before)
+
+    def test_sync_plan_refuses_stale_revision_and_changed_text(self):
+        snapshot=self.fixture();package=self.root/'sync';write_resource_package(snapshot,self.originals,package);seal_package(package)
+        modified=copy.deepcopy(snapshot);modified['documents'][0]['sha256']='0'*64
+        with self.assertRaisesRegex(ValueError,'发布版本'):build_sync_plan(package,modified)
+        modified=copy.deepcopy(snapshot);modified['units'][0]['content']='模拟已改变'
+        with self.assertRaisesRegex(ValueError,'正文与冻结包'):build_sync_plan(package,modified)
+
+    def test_registered_context_survives_export_without_external_rules(self):
+        snapshot=self.fixture();a,b=snapshot['units']
+        b['metadata']['context_requirements']=[{'sequences':[0],'content_sha256':a['metadata']['content_sha256']}]
+        b['metadata']['context_review']='source_structure_compared_not_professional_acceptance'
+        resources,_,_=assemble_resources(snapshot,self.originals)
+        self.assertEqual(resources[1]['required_context'],[resources[0]['unit_id']])
+        self.assertEqual(resources[1]['context_review'],b['metadata']['context_review'])
+        self.assertEqual(resources[1]['content'],b['content'])
+
+    def test_registered_hold_survives_export_without_external_issue_records(self):
+        snapshot=self.fixture();snapshot['units'][0]['metadata'].update(retrieval_status='withheld',
+            resource_review={'withheld_reasons':['source_content_issue_pending_review']})
+        resources,_,_=assemble_resources(snapshot,self.originals)
+        self.assertEqual(resources[0]['count_eligibility'],'excluded')
+        self.assertIn('source_content_issue_pending_review',resources[0]['exclusion_reasons'])
+        self.assertEqual(resources[1]['count_eligibility'],'candidate')
 
 
 if __name__=='__main__':unittest.main()

@@ -8,6 +8,7 @@ from dataclasses import replace
 from rag_system.retrieval.selection import direct_alarm_branches, direct_inclusion, heading_fragment, patent_ids, repeated_passage, row_document_ids
 from rag_system.retrieval.scope import parse_scope, PATENT, DOI
 from rag_system.retrieval.question_parts import explicit_question_parts
+from rag_system.retrieval.evidence_context import original_group
 
 
 def query_language(text):
@@ -75,10 +76,12 @@ class RetrievalEngine:
             row["_unit"] = json.loads(row["metadata"])
             row["_source"] = json.loads(row["source_metadata"])
         rows = [row for row in rows if row["_source"].get("source_kind") != "example"]
+        rows = [row for row in rows if row['_unit'].get('retrieval_status')!='withheld']
         rows = [row for row in rows if all(
             row['_source'].get(key, 'unassigned' if key=='domain' else 'unknown') in
             ((value,'bilingual') if key=='language' and value in ('zh','en') else (value,))
             for key,value in context.knowledge_filters.items())]
+        context_lookup={(row['doc_id'],row['sequence']):row for row in rows}
         warnings = list(context.warnings)
         notices = [{"code": "monitoring_context", "message": message, "display": "warning"} for message in warnings]
 
@@ -290,7 +293,7 @@ class RetrievalEngine:
             row = lookup[cid]
             parent = row["_unit"].get("parent_id") or row["_unit"].get("clause")
             siblings = sorted(parents.get((row["doc_id"], parent), [row]), key=lambda item: item["sequence"])
-            group = siblings if sum(len(item["content"])+1 for item in siblings) <= budget else [row]
+            group,siblings,missing_context = original_group(row,siblings,context_lookup,budget)
             if row['_unit'].get('entity_type')=='translation_auxiliary' and (len(group)<len(siblings)
                     or not any(item['_unit'].get('entity_type')!='translation_auxiliary' for item in group)):
                 continue  # A generated translation can never replace its original evidence.
@@ -305,14 +308,19 @@ class RetrievalEngine:
             budget -= len(content)
             seen.update(item["id"] for item in group)
             unit = dict(row["_unit"])
-            unit["clause_incomplete"] = len(group) < len(siblings) or any(item["_unit"].get("source_incomplete", False) for item in group)
+            unit["clause_incomplete"] = not {item['id'] for item in siblings}<={item['id'] for item in group} or bool(missing_context) or any(item["_unit"].get("source_incomplete", False) for item in group)
+            unit['required_context_missing']=missing_context
+            unit['context_included']=any(item['id'] not in {s['id'] for s in siblings} for item in group)
+            attachments=[attachment for item in group for attachment in item['_unit'].get('source_attachments',[])]
+            unit['source_attachments']=list({json.dumps(item,sort_keys=True):item for item in attachments}.values())
             if any(item["_unit"].get("source_spans") for item in group):
                 unit["source_spans"], offset = [], 0
                 for item in group:
                     for span in item["_unit"].get("source_spans", []):
                         unit["source_spans"].append({**span, "start": span["start"]+offset, "end": span["end"]+offset})
                     offset += len(item["content"]) + 1
-            unit["parts"] = [{"id": item["id"], "location": item["location"], "pdf_page": item["_unit"].get("pdf_page")} for item in group]
+            unit["parts"] = [{"id": item["id"], "location": item["location"], "pdf_page": item["_unit"].get("pdf_page"),
+                              "clause":item['_unit'].get('clause')} for item in group]
             unit["pdf_pages"] = list(dict.fromkeys(page for item in group for page in
                 (item["_unit"].get("pdf_pages") or [item["_unit"].get("pdf_page")]) if page))
             if unit["pdf_pages"]:
@@ -349,7 +357,8 @@ class RetrievalEngine:
             code in row_document_ids(lookup[item["id"]]) for item in out)]
         uncovered_locators = [{"document": code, "clause": clause} for code, clauses in scope.clauses.items()
             for clause in clauses if {"document": code, "clause": clause} not in missing_locators and code in available and not any(
-                code in row_document_ids(lookup[item["id"]]) and item["unit_metadata"].get("clause") == clause
+                code in row_document_ids(lookup[item["id"]]) and (item["unit_metadata"].get("clause") == clause
+                    or any(part.get('clause')==clause for part in item['unit_metadata']['parts']))
                 and not item["unit_metadata"]["clause_incomplete"] for item in out)]
         if uncovered_documents or uncovered_locators:
             warn("required_evidence_uncovered", "当前证据预算或检索结果未覆盖全部指定资料/段落；返回已有原文，不生成完整结论。")

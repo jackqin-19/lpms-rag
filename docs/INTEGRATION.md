@@ -164,3 +164,9 @@ question支持已登记报告代码的完整排版变体及NRC RIS/IN编号，�
 新增显式CLI输出`knowledge-resource-package.v1`，不是HTTP请求或自动导入协议。`body/units.jsonl`为unit_id/content；`metadata/units.jsonl`按unit_id关联来源版本、原文定位、角色/逐字实体、关系、附件、候选排除及审校状态；sources/attachments/summary/schema为JSON；provenance保存可重建快照；manifest登记冻结文件大小和SHA-256。数据字典及计数规则随包。
 
 当前REST、数据库与向量格式不变，无迁移，无自动重处理或发布。规范单元通过member_unit_ids回查原检索片段，不可把新单元ID直接冒充现有API evidence的ID。旧导出接口不自动变为完整资源打包接口。详见[资源交付与命令](RESOURCE_DELIVERY_524_20261121.md)。
+
+2026-11-21后续同步：当前HTTP无新增必填参数/端点；status新增可选`withheld_chunks`、`retrievable_chunks`，document列表新增`withheld_chunks`。单位JSON元数据新增resource_review、retrieval_status、context_requirements、context_review和source_attachments，存于既有JSON字段，无表迁移。必要上下文只关联同版本序号及正文指纹；evidence.parts新增clause，unit_metadata新增context_included、required_context_missing及合并的source_attachments；不改变citation编号规则或自研模型输入协议。
+
+显式同步程序属于完整Django项目；默认仅出计划，`--apply`创建新处理版，`--publish`才发布，需review-note。过期源版本或正文不符则拒绝；不提供由启动/测试触发的同步。`source_attachments`原页链接仅在原件指纹一致、正整数页码时展示；XML节点/外部载荷缺口不伪造PDF页。详情见[接入记录](RESOURCE_CONTEXT_20261121.md)。
+
+本轮原件响应兼容调整：HTML/HTM/XML按text/plain; charset=utf-8及Content-Security-Policy: sandbox返回，保留原字节，防止公开网页脚本在工作区同源执行。PDF原件及页码链接不变；资料解析正文仍在原详情接口查看。

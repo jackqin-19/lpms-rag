@@ -140,6 +140,7 @@ export default function SourceDrawer({
                           {String(i + 1).padStart(2, "0")}
                         </span>
                         <strong>{u.location}</strong>
+                        {u.metadata?.retrieval_status === "withheld" && <Tag color="orange">暂不参与检索</Tag>}
                       </div>
                       <p>{u.content}</p>
                     </article>
@@ -176,6 +177,7 @@ export default function SourceDrawer({
                                 withdrawn: "版本已撤回",
                                 legacy_migrated: "历史数据迁入",
                                 postgresql_migrated: "迁入PostgreSQL",
+                                resource_review_synced: "资源核对结果已同步",
                               }[e.action] || e.action}
                             </strong>
                             <small>{date(e.created_at)}</small>

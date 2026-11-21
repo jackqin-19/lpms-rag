@@ -1,0 +1,168 @@
+{
+  "id": "resource-context-20261121-v1",
+  "purpose": "7题在首次运行前冻结：原文上下文、缺公式负例和新增中文综述；运行后转开发集，不作专业准确率。",
+  "sources": {
+    "10.16183/j.cnki.jsjtu.2021.502": "5ccf6ad7fd2b45b0b8fc0698a24f89b7565d2d25982d7a30c3f04f6cf8e6e90b",
+    "CN116525160A": "d5dd9f90cd8ba53b62b7e1574715334d13d3b1d7b46d47af914bbb78ceff8404",
+    "CN115410729A": "9001728765d38acc852d4a83674a994e1898a5d29874cfb1dd6222258a0f018b",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b"
+  },
+  "cases": [
+    {
+      "id": "RC01",
+      "group": "resource_context_or_literature",
+      "question": "CN115410729A说明书[0016]中的处理步骤具体包括什么？",
+      "source": "CN115410729A",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "required_evidence": [
+        {
+          "source": "CN115410729A",
+          "clauses": [
+            "[0016]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "模拟电压"
+        ],
+        [
+          "数字信号"
+        ],
+        [
+          "傅里叶"
+        ]
+      ]
+    },
+    {
+      "id": "RC02",
+      "group": "resource_context_or_literature",
+      "question": "CN115410729A说明书[0021]中的特征提取步骤如何形成特征提取信号？",
+      "source": "CN115410729A",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "required_evidence": [
+        {
+          "source": "CN115410729A",
+          "clauses": [
+            "[0021]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "状态"
+        ],
+        [
+          "对应"
+        ]
+      ]
+    },
+    {
+      "id": "RC03",
+      "group": "resource_context_or_literature",
+      "question": "CN113447977A说明书[0033]列举哪些工况信息来源？请保留可选关系和示例前提。",
+      "source": "CN113447977A",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ]
+    },
+    {
+      "id": "RC04",
+      "group": "resource_context_or_literature",
+      "question": "请给出CN116525160A说明书[0020]中各公式符号的完整定义。",
+      "source": "CN116525160A",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "expect_refusal": true,
+      "expect_empty": true
+    },
+    {
+      "id": "RC05",
+      "group": "resource_context_or_literature",
+      "question": "10.16183/j.cnki.jsjtu.2021.502综述中，核电机组运维期间产生的数据有哪些特点？",
+      "source": "10.16183/j.cnki.jsjtu.2021.502",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "required_evidence": [
+        {
+          "source": "10.16183/j.cnki.jsjtu.2021.502",
+          "parents": [
+            "C28"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "采样"
+        ],
+        [
+          "干扰"
+        ]
+      ]
+    },
+    {
+      "id": "RC06",
+      "group": "resource_context_or_literature",
+      "question": "10.16183/j.cnki.jsjtu.2021.502综述指出，核电设备故障诊断面临哪些困难？",
+      "source": "10.16183/j.cnki.jsjtu.2021.502",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "required_evidence": [
+        {
+          "source": "10.16183/j.cnki.jsjtu.2021.502",
+          "parents": [
+            "C50"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "样本"
+        ],
+        [
+          "工况"
+        ]
+      ]
+    },
+    {
+      "id": "RC07",
+      "group": "resource_context_or_literature",
+      "question": "10.16183/j.cnki.jsjtu.2021.502综述给出的潜伏性故障检测思路有哪些？",
+      "source": "10.16183/j.cnki.jsjtu.2021.502",
+      "manual_review": "核对完整原文、限定条件及引用归属；不是独立专业效果验收。",
+      "required_evidence": [
+        {
+          "source": "10.16183/j.cnki.jsjtu.2021.502",
+          "parents": [
+            "C60"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "关联"
+        ],
+        [
+          "异常"
+        ]
+      ]
+    }
+  ]
+}

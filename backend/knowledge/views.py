@@ -89,7 +89,11 @@ def history(request, document_id):
 def original(request, document_id):
     rag=get_rag();doc=existing_document(document_id);path=rag.repository.original_path(doc)
     if not path.is_file():return Response({'detail':'留存原件不存在'},status=404)
-    return FileResponse(path.open('rb'),as_attachment=False,filename=doc['filename'])
+    response=FileResponse(path.open('rb'),as_attachment=False,filename=doc['filename'])
+    if path.suffix.lower() in ('.html','.htm','.xml'):
+        response['Content-Type']='text/plain; charset=utf-8'
+        response['Content-Security-Policy']="sandbox; default-src 'none'"
+    return response
 
 @api_view(['GET'])
 def export(request, document_id):

@@ -121,6 +121,42 @@ class WorkspaceApiTests(TransactionTestCase):
         row=self.add_doc();self.assertEqual(self.rag.reindex()['indexed'],1)
         unit=Unit.objects.get(revision_id=row['id']);self.assertEqual(unit.vector,[1.0,0.5,0.25])
         self.assertEqual(self.rag.status()['embedded'],1)
+    def test_resource_sync_preserves_original_vectors_and_old_revision(self):
+        from rag_system.services.resource_export import load_published_snapshot,write_resource_package,seal_package
+        from rag_system.services.resource_sync import build_sync_plan,apply_sync_plan
+        item=self.add_doc();self.rag.reindex()
+        snapshot=load_published_snapshot();package=Path(self.temp.name)/'resource-package'
+        write_resource_package(snapshot,Path(self.temp.name),package);seal_package(package)
+        plan=build_sync_plan(package,snapshot)
+        original=Unit.objects.get(revision_id=item['id']);before=(original.content,list(original.vector))
+        changed=apply_sync_plan(plan,'仅模拟原文与版本同步验证，未作专业签收',publish=True)
+        new=changed['results'][0]['revision_id']
+        self.assertNotEqual(new,item['id'])
+        self.assertEqual(Revision.objects.get(pk=item['id']).status,'superseded')
+        self.assertFalse(Revision.objects.get(pk=new).qualified)
+        current=Unit.objects.get(revision_id=new)
+        self.assertEqual((current.content,current.vector),before)
+        self.assertFalse(current.metadata['resource_review']['professional_acceptance'])
+        with self.assertRaisesRegex(ValueError,'计划失效'):apply_sync_plan(plan,'过期模拟计划',publish=True)
+    def test_resource_sync_holds_defect_from_search_without_deleting_original(self):
+        from rag_system.services.resource_export import load_published_snapshot,write_resource_package,seal_package
+        from rag_system.services.resource_sync import build_sync_plan,apply_sync_plan
+        item=self.add_doc('模拟资料的保护范围另行界定。');snapshot=load_published_snapshot()
+        package=Path(self.temp.name)/'held-package';write_resource_package(snapshot,Path(self.temp.name),package);seal_package(package)
+        apply_sync_plan(build_sync_plan(package,snapshot),'仅模拟排除套话，不删除原件',publish=True)
+        self.assertTrue(Unit.objects.filter(revision_id=item['id']).exists())
+        evidence,_,_=self.rag.retrieve('模拟资料保护范围',semantic=False)
+        self.assertEqual(evidence,[])
+        self.assertEqual(self.rag.status()['body_han_chars'],0)
+    def test_html_original_is_not_executable_in_workspace_origin(self):
+        raw='<p>模拟原件</p><script>document.title="模拟脚本"</script>'.encode()
+        item=self.rag.repository.create_revision('simulated-source.html',raw,'模拟HTML','SIMULATED-HTML',
+            '*','*',{},'模拟正文','simulated',[],[{'heading':'模拟','location':'模拟HTML','content':'模拟正文','metadata':{}}])
+        response=self.client.get('/api/original/'+item['id'])
+        self.addCleanup(response.close)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response['Content-Type'],'text/plain; charset=utf-8')
+        self.assertIn("sandbox",response['Content-Security-Policy'])
     def test_reindex_queue_coalesces_duplicate_requests(self):
         first=self.post('reindex',{});second=self.post('reindex',{})
         self.assertEqual(first.status_code,202);self.assertEqual(first.data['id'],second.data['id'])

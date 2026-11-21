@@ -29,6 +29,7 @@ def main():
              'rag_system/__init__.py', 'rag_system/services/__init__.py', 'rag_system/services/resource_export.py',
              'rag_system/documents/__init__.py', 'rag_system/documents/source_checks.py',
              'rag_system/documents/page_fidelity.py',
+             'rag_system/documents/resource_context.py',
              'rag_system/documents/parser.py', 'rag_system/documents/chunker.py', 'rag_system/documents/paragraphs.py']
     for name in files:
         target = tools/name; target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ROOT/name, target)

@@ -14,6 +14,9 @@ def count_body(units):
     """Conservative sentence deduplication; no locator/source metadata is counted."""
     seen, count = set(), 0
     for unit in units:
+        metadata=unit.get('metadata',{})
+        if isinstance(metadata,str):metadata=json.loads(metadata)
+        if metadata.get('retrieval_status')=='withheld':continue
         for sentence in re.split(r"[。！？；]", unit["content"]):
             normalized = re.sub(r"\s+", "", sentence)
             if normalized and normalized not in seen:
@@ -94,6 +97,8 @@ class KnowledgeService:
         return {"documents": len({item["source_id"] for item in documents}), "revisions": len(documents),
             "published": len(live), "pending_review": sum(item["status"] == "draft" for item in documents),
             "chunks": sum(item["chunks"] for item in live), "embedded": sum(item["embedded"] for item in live),
+            "withheld_chunks":sum(item.get('withheld_chunks',0) for item in live),
+            "retrievable_chunks":sum(item['chunks']-item.get('withheld_chunks',0) for item in live),
             "body_han_chars": count_body(units), "qualified_body_han_chars": count_body(qualified),
             "body_count_method": "当前已发布知识正文，按句去空白去重，统计基本汉字，排除元数据；合格计数另需人工登记依据。",
             "llm_model": self.config["llm"]["model"], "llm_url": self.config["llm"]["base_url"],

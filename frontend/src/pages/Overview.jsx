@@ -25,10 +25,10 @@ export default function Overview({
             "book",
           ],
           [
-            "知识单元",
-            status.chunks,
+            "可检索单元",
+            status.retrievable_chunks ?? status.chunks,
             "个",
-            `${status.embedded} 个已建立语义索引`,
+            status.withheld_chunks ? `另有 ${status.withheld_chunks} 个单元暂不参与检索` : `${status.embedded} 个已建立语义索引`,
             "grid",
           ],
           [
