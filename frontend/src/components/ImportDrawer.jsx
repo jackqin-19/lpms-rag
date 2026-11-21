@@ -8,6 +8,7 @@ import {
   Upload,
   Collapse,
   Alert,
+  Radio,
 } from "antd";
 import { domains, typeNames } from "../lib/catalog";
 import Icon from "./Icon";
@@ -24,17 +25,28 @@ export default function ImportDrawer({
   message,
   uploadForm,
   documents,
+  uploadMode,
+  uploadTarget,
+  changeUploadMode,
+  chooseUploadTarget,
 }) {
+  const sources = [
+    ...new Map(
+      (documents || []).map((item) => [item.source_id, item]).reverse(),
+    ).values(),
+  ];
+  const target = sources.find((item) => item.source_id === uploadTarget);
   const existing = documents?.find(
     (document) =>
-      document.filename.toLowerCase() === files[0]?.name.toLowerCase(),
+      (document.source_filename || document.filename).toLowerCase() ===
+      files[0]?.name.toLowerCase(),
   );
   return (
     <Drawer
       title={
         <div className="drawer-title">
           <span className="eyebrow">IMPORT DOCUMENT</span>
-          <h2>导入专业资料</h2>
+          <h2>{uploadMode === "update" ? "上传资料新版" : "导入专业资料"}</h2>
         </div>
       }
       open={uploadOpen}
@@ -43,7 +55,15 @@ export default function ImportDrawer({
       footer={
         <div className="drawer-footer">
           <span>上传后会打开处理任务，完成后再检查内容</span>
-          <Button type="primary" loading={uploading} onClick={importFile}>
+          <Button
+            type="primary"
+            loading={uploading}
+            disabled={
+              (uploadMode === "update" && !uploadTarget) ||
+              (uploadMode === "new" && !!files.length && !!existing)
+            }
+            onClick={importFile}
+          >
             开始整理 <Icon name="arrow" size={16} />
           </Button>
         </div>
@@ -52,12 +72,46 @@ export default function ImportDrawer({
       <p className="drawer-intro">
         先上传原件，再检查整理结果，最后决定是否让问答使用。上传不会直接启用资料。
       </p>
+      <div className="import-target-choice">
+        <Radio.Group
+          aria-label="资料导入方式"
+          value={uploadMode}
+          onChange={(event) => changeUploadMode(event.target.value)}
+          options={[
+            { value: "new", label: "新增一份资料" },
+            { value: "update", label: "更新已有资料" },
+          ]}
+        />
+        {uploadMode === "update" && (
+          <>
+            <Select
+              aria-label="要更新的资料"
+              value={uploadTarget || undefined}
+              placeholder="选择要上传新版的资料"
+              showSearch
+              optionFilterProp="label"
+              onChange={(value) => chooseUploadTarget(value)}
+              options={sources.map((item) => ({
+                value: item.source_id,
+                label: `${item.title} · ${item.source_filename || item.filename}`,
+              }))}
+            />
+            <p className="small-note">
+              新版绑定到所选资料，文件可以改名。沿用分类供参考，适用范围和使用条件请按新文件确认。
+            </p>
+          </>
+        )}
+      </div>
       <Upload.Dragger
         className="import-dropzone"
         height={150}
         accept=".pdf,.docx,.txt,.md"
         maxCount={1}
         beforeUpload={(file) => {
+          if (!/\.(pdf|docx|txt|md)$/i.test(file.name)) {
+            message.error("请选择PDF、DOCX、TXT或MD文件");
+            return Upload.LIST_IGNORE;
+          }
           if (file.size > 20_000_000) {
             message.error("单文件上限20MB");
             return Upload.LIST_IGNORE;
@@ -77,14 +131,35 @@ export default function ImportDrawer({
       {!!files.length && (
         <Alert
           className="import-source-match"
-          type={existing ? "warning" : "info"}
+          type={uploadMode === "new" && existing ? "warning" : "info"}
           title={
-            existing ? `将归入已有资料：${existing.title}` : "将建立一份新资料"
+            uploadMode === "update"
+              ? `将保存到：${target?.title || "请先选择已有资料"}`
+              : existing
+                ? "已有同名资料，请明确选择更新"
+                : "将建立一份新资料"
           }
           description={
-            existing
-              ? "文件名相同，保存为同一资料的处理版本；现有启用版本保持不变，直到你检查并启用新版。"
-              : "当前按文件名识别资料。更新已有文献时请保留原文件名；无关资料请使用不同文件名。"
+            uploadMode === "update" ? (
+              "将创建新的待检查版本；现有启用版本保持不变，直到你检查并启用新版。"
+            ) : existing ? (
+              <span>
+                当前不会自动归组。
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => {
+                    changeUploadMode("update");
+                    chooseUploadTarget(existing.source_id);
+                  }}
+                >
+                  改为更新这份资料
+                </Button>
+                无关文献请使用不同文件名。
+              </span>
+            ) : (
+              "新增资料与更新已有资料分别操作。上传后先检查正文，再决定是否启用。"
+            )
           }
         />
       )}

@@ -12,7 +12,7 @@ export default function DocumentWorkflow() {
         <div>
           <b>01　导入文件</b>
           <p>
-            上传公开或已获准使用的资料，填写方向、语言和版本标识。系统在后台读取和分段。
+            选择新增资料或更新已有资料，上传原件并填写分类和版本。系统在后台读取文字和分段。
           </p>
         </div>
         <div>
@@ -30,7 +30,7 @@ export default function DocumentWorkflow() {
       </div>
       <p className="workflow-status-help">
         <b>状态怎么看：</b>
-        待检查＝尚未用于问答；可检索＝当前启用；历史版本＝已被新版本替换；已停用＝主动停止使用。停用不会删除原件。
+        待检查＝尚未用于问答；已启用＝未暂停片段可用于文字检索；语义检索另看准备状态。历史版本已被替换；已停用不删除原件。
       </p>
     </details>
   );

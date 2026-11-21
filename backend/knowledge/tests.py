@@ -19,7 +19,7 @@ from tests.helpers import FakeClient
 class WorkspaceApiTests(TransactionTestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix='zhiju-postgres-test-')
-        self.override=override_settings(KNOWLEDGE_ORIGINALS=Path(self.temp.name))
+        self.override=override_settings(KNOWLEDGE_ORIGINALS=Path(self.temp.name),KNOWLEDGE_PAGE_PREVIEWS=Path(self.temp.name)/'previews')
         self.override.enable();self.addCleanup(self.temp.cleanup);self.addCleanup(self.override.disable)
         self.rag=Rag(load_config(),client=FakeClient())
         self.api_patch=patch('backend.knowledge.views.get_rag',return_value=self.rag);self.api_patch.start();self.addCleanup(self.api_patch.stop)
@@ -174,6 +174,87 @@ class WorkspaceApiTests(TransactionTestCase):
     def test_reindex_queue_coalesces_duplicate_requests(self):
         first=self.post('reindex',{});second=self.post('reindex',{})
         self.assertEqual(first.status_code,202);self.assertEqual(first.data['id'],second.data['id'])
+    def test_explicit_version_upload_keeps_source_even_when_file_is_renamed(self):
+        old=self.add_doc();other=self.rag.ingest('another.txt',b'SIMULATED other source',version='OTHER')
+        file=SimpleUploadedFile('renamed-version.txt',b'SIMULATED changed source text')
+        result=self.client.post('/api/ingest',{'file':file,'version':'SIMULATED-2','source_id':old['source_id']},format='multipart',**self.headers)
+        self.assertEqual(result.status_code,202)
+        with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
+        task=ProcessingTask.objects.get(pk=result.data['id']);self.assertEqual(task.status,'completed')
+        new=Revision.objects.get(pk=task.result['id'])
+        self.assertEqual(new.source_id,old['source_id']);self.assertNotEqual(new.source_id,other['source_id'])
+        self.assertEqual(new.original_filename,'renamed-version.txt');self.assertEqual(new.status,'draft')
+        self.assertEqual(Revision.objects.get(pk=old['id']).status,'published')
+        detail=self.client.get('/api/document/'+new.id).data
+        self.assertEqual(detail['filename'],'renamed-version.txt');self.assertEqual(detail['source_filename'],'simulation.md')
+        self.assertEqual(len(self.client.get('/api/document/'+new.id+'/history').data['versions']),2)
+        original=self.client.get('/api/original/'+new.id);self.addCleanup(original.close)
+        self.assertEqual(b''.join(original.streaming_content),b'SIMULATED changed source text')
+    def test_explicit_new_collision_or_missing_target_does_not_enqueue(self):
+        self.add_doc()
+        for extra in ({'new_source':True},{'source_id':'missing'},{'source_id':'missing','new_source':True}):
+            response=self.client.post('/api/ingest',{'file':SimpleUploadedFile('simulation.md',b'SIMULATED'),'version':'2',**extra},format='multipart',**self.headers)
+            self.assertEqual(response.status_code,400)
+        self.assertEqual(ProcessingTask.objects.count(),0);self.assertEqual(Revision.objects.count(),1)
+    def test_pdf_reading_blocks_report_empty_page_without_claiming_full_content(self):
+        from pypdf import PdfWriter
+        from pypdf.generic import NameObject,DictionaryObject,DecodedStreamObject
+        writer=PdfWriter();page=writer.add_blank_page(width=200,height=200)
+        font=DictionaryObject({NameObject('/Type'):NameObject('/Font'),NameObject('/Subtype'):NameObject('/Type1'),NameObject('/BaseFont'):NameObject('/Helvetica')})
+        page[NameObject('/Resources')]=DictionaryObject({NameObject('/Font'):DictionaryObject({NameObject('/F1'):writer._add_object(font)})})
+        stream=DecodedStreamObject();stream.set_data(b'BT /F1 12 Tf 20 150 Td (SIMULATED visible text) Tj ET')
+        page[NameObject('/Contents')]=writer._add_object(stream);writer.add_blank_page(width=200,height=200)
+        raw=io.BytesIO();writer.write(raw)
+        row=self.rag.ingest('simulated-pages.pdf',raw.getvalue(),version='SIMULATED')
+        detail=self.client.get('/api/document/'+row['id']).data
+        self.assertEqual(detail['coverage']['mode'],'file_text');self.assertFalse(detail['coverage']['completeness_verified'])
+        self.assertEqual(detail['coverage']['pdf_pages_total'],2);self.assertEqual(detail['coverage']['empty_pdf_pages'],[2])
+        self.assertEqual(len(detail['reading_blocks']),2);self.assertIn('SIMULATED visible text',detail['reading_blocks'][0]['text'])
+        self.assertEqual(detail['reading_blocks'][1]['text'],'');self.assertEqual(detail['reading_blocks'][1]['pdf_pages'],[2])
+        response=self.client.get('/api/original/'+row['id']);self.addCleanup(response.close)
+        self.assertEqual(response['X-Frame-Options'],'DENY')
+        self.assertEqual(self.client.get('/api/document/'+row['id']+'/page/0').status_code,400)
+        self.assertEqual(self.client.get('/api/document/'+row['id']+'/page/3').status_code,400)
+        import shutil
+        from django.conf import settings
+        if settings.PDF_PREVIEW_RENDERER or shutil.which('pdftoppm'):
+            preview=self.client.get('/api/document/'+row['id']+'/page/1');self.addCleanup(preview.close)
+            self.assertEqual(preview.status_code,200);image=b''.join(preview.streaming_content)
+            self.assertTrue(image.startswith(b'\x89PNG'));self.assertGreater(len(image),100)
+            cached=self.client.get('/api/document/'+row['id']+'/page/1');self.addCleanup(cached.close)
+            self.assertEqual(b''.join(cached.streaming_content),image)
+            self.assertEqual(self.rag.repository.original_path(detail).read_bytes(),raw.getvalue())
+    def test_selected_import_is_never_presented_as_full_file(self):
+        units=[{'heading':'模拟','location':'PDF第7页 · 模拟[0001]','content':'模拟已选原文','metadata':{'pdf_page':7,'retrieval_status':'withheld','resource_review':{'withheld_reasons':['source_internal_difference_pending_review']}}}]
+        row=self.rag.repository.create_revision('simulated-selection.txt',b'SIMULATED raw source','模拟选段','SIMULATED','*','*',{},'模拟已选原文','prepared-units',[],units)
+        detail=self.client.get('/api/document/'+row['id']).data
+        self.assertEqual(detail['coverage']['mode'],'selected');self.assertIsNone(detail['coverage']['pdf_pages_total'])
+        self.assertFalse(detail['coverage']['completeness_verified']);self.assertTrue(detail['reading_blocks'][0]['withheld'])
+        self.assertIn('差异',detail['reading_blocks'][0]['withheld_reasons'][0])
+    def test_readiness_counts_active_units_and_does_not_reuse_old_index_version(self):
+        row=self.add_doc();unit=Unit.objects.get(revision_id=row['id'])
+        Unit.objects.create(revision_id=row['id'],id='simulated-held',sequence=1,heading='模拟',location='模拟位置',content='模拟暂停',metadata={'retrieval_status':'withheld'})
+        version=self.rag.config['embedding'].get('index_version',self.rag.config['embedding']['model'])
+        ProcessingTask.objects.create(kind='reindex',label='模拟旧索引失败',status='failed',payload={'revision_id':row['id'],'index_version':'DIFFERENT-INDEX'})
+        detail=self.client.get('/api/document/'+row['id']).data
+        self.assertEqual(detail['retrieval_readiness']['state'],'pending');self.assertTrue(detail['retrieval_readiness']['keyword_ready'])
+        unit.vector=[1.0,0.0];unit.embed_model=version;unit.save()
+        detail=self.client.get('/api/document/'+row['id']).data
+        self.assertEqual(detail['retrieval_readiness']['state'],'ready')
+        self.assertEqual(detail['retrieval_readiness']['total_chunks'],1);self.assertEqual(detail['retrieval_readiness']['ready_chunks'],1)
+    def test_targeted_index_failure_and_retry_have_specific_document_status(self):
+        self.assertEqual(self.post('reindex',{'document_id':''}).status_code,400)
+        self.assertEqual(self.post('reindex',{'unexpected':True}).status_code,400)
+        row=self.add_doc();version=self.rag.config['embedding'].get('index_version',self.rag.config['embedding']['model'])
+        ProcessingTask.objects.create(kind='reindex',label='模拟失败',status='failed',error='模拟连接失败',payload={'revision_id':row['id'],'index_version':version})
+        detail=self.client.get('/api/document/'+row['id']).data
+        self.assertEqual(detail['retrieval_readiness']['state'],'failed')
+        first=self.post('reindex',{'document_id':row['id']});second=self.post('reindex',{'document_id':row['id']})
+        self.assertEqual(first.status_code,202);self.assertEqual(first.data['id'],second.data['id'])
+        self.assertEqual(first.data['revision_id'],row['id'])
+        self.assertEqual(self.client.get('/api/document/'+row['id']).data['retrieval_readiness']['state'],'queued')
+        with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
+        self.assertEqual(self.client.get('/api/document/'+row['id']).data['retrieval_readiness']['state'],'ready')
     def test_expired_worker_lease_recovers_a_pending_index_job(self):
         job=ProcessingTask.objects.create(kind='reindex',label='模拟恢复任务',status='running',attempts=1,lease_until=timezone.now()-timedelta(minutes=1))
         with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)

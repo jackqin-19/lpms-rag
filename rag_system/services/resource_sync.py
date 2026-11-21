@@ -87,7 +87,8 @@ def apply_sync_plan(plan, review_note, publish=False):
             metadata={**document['metadata'],'resource_package_manifest':plan['manifest_sha256']}
             prepared=[{k:row[k] for k in ('heading','location','content','metadata')} for row in source['units']]
             result=repo.create_revision(document['filename'],repo.original_path(document).read_bytes(),document['title'],document['version'],
-                document['equipment'],document['condition'],metadata,document['body'],document['parser'],document['warnings'],prepared)
+                document['equipment'],document['condition'],metadata,document['body'],document['parser'],document['warnings'],prepared,
+                source_id=document['source_id'],processing=document.get('processing') or {})
             old_rows=list(Unit.objects.filter(revision_id=source['source_revision_id']).order_by('sequence'))
             new_rows=list(Unit.objects.filter(revision_id=result['id']).order_by('sequence'))
             for old,new in zip(old_rows,new_rows):

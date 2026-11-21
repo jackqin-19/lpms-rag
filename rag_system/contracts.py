@@ -99,6 +99,14 @@ class IngestRequest(Contract):
     equipment: str = Field(default="", max_length=120)
     condition: str = Field(default="", max_length=120)
     metadata: SourceMetadata = Field(default_factory=SourceMetadata)
+    source_id: str | None = Field(default=None, min_length=1, max_length=40)
+    new_source: bool = False
+
+    @model_validator(mode='after')
+    def source_choice(self):
+        if self.source_id and self.new_source:
+            raise ValueError('新增资料和更新已有资料不能同时选择')
+        return self
 
 
 class PublishRequest(Contract):
@@ -112,3 +120,7 @@ class PublishRequest(Contract):
 class WithdrawRequest(Contract):
     document_id: str = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class ReindexRequest(Contract):
+    document_id: str | None = Field(default=None, min_length=1, max_length=100)

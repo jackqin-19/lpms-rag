@@ -18,6 +18,8 @@ class Revision(models.Model):
     condition = models.CharField(max_length=120, default='*')
     sha256 = models.CharField(max_length=64)
     original_suffix = models.CharField(max_length=12)
+    original_filename = models.CharField(max_length=240, blank=True, default='')
+    processing = models.JSONField(default=dict)
     body = models.TextField()
     metadata = models.JSONField(default=dict)
     parser = models.CharField(max_length=80)

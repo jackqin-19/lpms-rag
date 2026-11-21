@@ -42,6 +42,9 @@ class Repository:
                 CREATE TABLE IF NOT EXISTS rag_schema (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             """)
             self._migrate_legacy(db)
+            columns={row['name'] for row in db.execute('PRAGMA table_info(rag_revisions)')}
+            if 'original_filename' not in columns:db.execute("ALTER TABLE rag_revisions ADD COLUMN original_filename TEXT NOT NULL DEFAULT ''")
+            if 'processing' not in columns:db.execute("ALTER TABLE rag_revisions ADD COLUMN processing TEXT NOT NULL DEFAULT '{}'")
 
     @contextmanager
     def connect(self):
@@ -85,7 +88,8 @@ class Repository:
     def original_path(self, document):
         return Path(self.database).parent / "originals" / (document["sha256"] + document["original_suffix"])
 
-    def create_revision(self, filename, raw, title, version, equipment, condition, metadata, body, parser, warnings, units):
+    def create_revision(self, filename, raw, title, version, equipment, condition, metadata, body, parser, warnings, units, source_id=None, new_source=False, processing=None):
+        if source_id and new_source:raise ValueError('新增资料和更新已有资料不能同时选择')
         digest = hashlib.sha256(raw).hexdigest()
         sid = hashlib.sha256(filename.casefold().encode()).hexdigest()[:20]
         original = Path(self.database).parent / "originals" / (digest + Path(filename).suffix.lower())
@@ -94,7 +98,10 @@ class Repository:
             original.write_bytes(raw)
         with self.connect() as db:
             # The filename is the logical-source key, not the revision key.
-            source = db.execute("SELECT id FROM rag_sources WHERE filename=? COLLATE NOCASE", (filename,)).fetchone()
+            source = (db.execute('SELECT id FROM rag_sources WHERE id=?',(source_id,)).fetchone() if source_id else
+                      db.execute("SELECT id FROM rag_sources WHERE filename=? COLLATE NOCASE", (filename,)).fetchone())
+            if source_id and not source:raise ValueError('待更新资料不存在，请重新选择')
+            if new_source and source:raise ValueError('已存在同名资料，请选择更新已有资料')
             if source:
                 sid = source["id"]
             else:
@@ -106,7 +113,7 @@ class Repository:
                 "SELECT heading,location,content,metadata FROM rag_units WHERE revision_id=? ORDER BY sequence", (old["id"],))]
             new_units = [{"heading": unit["heading"], "location": unit["location"], "content": unit["content"],
                           "metadata": encode(unit["metadata"])} for unit in units]
-            if (old and old["status"] != "withdrawn" and all(old[k] == value for k, value in identity.items())
+            if (old and old["status"] != "withdrawn" and (old['original_filename'] or filename)==filename and old['processing']==encode(processing or {}) and all(old[k] == value for k, value in identity.items())
                     and old["body"] == body and old["warnings"] == encode(warnings) and old_units == new_units):
                 count = db.execute("SELECT count(*) FROM rag_units WHERE revision_id=?", (old["id"],)).fetchone()[0]
                 return {"id": old["id"], "source_id": sid, "unchanged": True, "chunks": count,
@@ -115,6 +122,7 @@ class Repository:
             db.execute("INSERT INTO rag_revisions(id,source_id,title,version,equipment,condition,sha256,original_suffix,body,metadata,parser,warnings) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (rid, sid, title, version, equipment, condition, digest, Path(filename).suffix.lower(), body,
                  encode(metadata), parser, encode(warnings)))
+            db.execute('UPDATE rag_revisions SET original_filename=?,processing=? WHERE id=?',(filename,encode(processing or {}),rid))
             for index, unit in enumerate(units):
                 db.execute("INSERT INTO rag_units(id,revision_id,heading,location,content,metadata,sequence) VALUES(?,?,?,?,?,?,?)",
                     (f"{rid}-{index}", rid, unit["heading"], unit["location"], unit["content"], encode(unit["metadata"]), index))
@@ -141,6 +149,9 @@ class Repository:
         item["warnings"] = json.loads(item["warnings"])
         item["published"] = item["status"] == "published"
         item["updated_at"] = item["created_at"]
+        item['source_filename']=item['filename']
+        item['filename']=item.get('original_filename') or item['filename']
+        item['processing']=json.loads(item.get('processing') or '{}')
         return item
 
     def document(self, revision_id):
@@ -185,7 +196,7 @@ class Repository:
     def published_units(self):
         with self.connect() as db:
             rows = db.execute("""SELECT u.*,r.id doc_id,r.source_id,r.title,r.version,r.equipment,r.condition,
-                r.sha256,r.qualified,r.metadata source_metadata,s.filename
+                r.sha256,r.qualified,r.metadata source_metadata,COALESCE(NULLIF(r.original_filename,''),s.filename) filename
                 FROM rag_units u JOIN rag_revisions r ON r.id=u.revision_id
                 JOIN rag_sources s ON s.id=r.source_id WHERE r.status='published'
                 ORDER BY r.source_id,u.sequence""").fetchall()

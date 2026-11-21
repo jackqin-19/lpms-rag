@@ -1,5 +1,7 @@
 # 部署与运维规程
 
+2026-11-21资料界面增量：启动新代码前应用0004_revision_processing，原件/正文/向量不重处理。原页预览需本机Poppler pdftoppm，可在.env设置RAG_PDFTOPPM（空值查PATH）；当前使用已安装26.07.0，换机或升级环境需核对路径。页图缓存data/page_previews不属于知识正文；缺少组件时返回503并保留原件入口，不自动下载。配置、资源限制及实际验证见[处理范围记录](DOCUMENT_CLARITY_20261121.md)。
+
 状态：D0.2，2026-11-18。当前0.3本机Django、PostgreSQL、React与后台worker已部署；企业级权限、发布快照和恢复流程仍为目标，不能当作已演练记录。
 
 ## 1. 环境分层

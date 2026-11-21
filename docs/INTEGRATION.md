@@ -161,6 +161,16 @@ question支持已登记报告代码的完整排版变体及NRC RIS/IN编号，�
 
 ## 2026-11-21资源文件交付协议
 
+### 范围、准备状态与显式版本更新
+
+上传JSON/multipart增加可选source_id（逻辑资料ID）及new_source（布尔），互斥。source_id在接收及worker写入均验证，new_source遇已有同名Source拒绝；省略两者保留旧同名归组。新前端始终明确新增或更新，文件可改名。0004迁移增加Revision.original_filename/processing；旧版文件名回退Source.filename，原件及导出使用本版实际文件名。processing由处理程序记录，不是可上传伪造的字段。
+
+documents/document新增coverage：mode为selected/file_text/unknown，label、completeness_verified:false、可空的pdf_pages_total/empty_pdf_pages及范围说明。新增retrieval_readiness：state、keyword_ready、ready_chunks、total_chunks、task_id、task_error、label；state有not_enabled/no_content/pending/queued/running/failed/ready，只统计未暂停且符合当前索引版本的向量，不代表全文完整。详情reading_blocks含label/pdf_pages/text/origin及可选withheld/withheld_reasons，既有body/units保留。新上传保存文字块边界和空页事实，旧记录不伪造统计。
+
+首次HTTP启用的index任务关联revision_id/index_version。POST /api/reindex可传document_id针对已启用版重试，相同在途目标复用；省略仍为全局准备。任务响应新增可选revision_id。旧索引的失败不用于宣称当前准备失败，有效向量事实优先于无关历史任务。
+
+GET /api/document/{id}/page/{page}返回原页PNG；非法页400、原件缺失404、组件缺失或渲染失败503。沿用本机访问控制，核对SHA后本地Poppler直接渲染，私有缓存不写知识库；原件DENY不变，不依赖浏览器PDF插件。配置、缓存和验证见[最新记录](DOCUMENT_CLARITY_20261121.md)。
+
 ### 对话回收站与资料启用操作补充
 
 - `GET /api/conversations`默认排除deleted；`?archived=1`查询未删除归档；`?deleted=1`查询当前本机会话的回收站，优先于archived。

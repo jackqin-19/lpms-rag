@@ -16,7 +16,7 @@ export default function Tasks({
       <div className="task-next-step">
         <strong>整理完成后，下一步做什么？</strong>
         <p>
-          文件整理任务完成后，点击右侧“检查内容并启用”，对照原件检查文字和片段。语义检索准备任务会在启用后自动排队。
+          文件整理任务完成后，点击右侧“查看整理结果”，对照原件检查文字和片段。语义检索准备任务会在启用后自动排队。
         </p>
       </div>
       <div className="task-summary">
@@ -96,12 +96,20 @@ export default function Tasks({
                         className="text-link"
                         onClick={() => openDetail(j.result.id)}
                       >
-                        检查内容并启用 · {j.result.chunks} 个片段{" "}
+                        查看整理结果 · {j.result.chunks} 个片段{" "}
                         <Icon name="arrow" size={14} />
                       </button>
                     ) : (
                       <span className="success-text">
                         语义检索准备完成 · 新处理 {j.result.indexed} 个片段
+                        {j.revision_id && (
+                          <button
+                            className="text-link"
+                            onClick={() => openDetail(j.revision_id)}
+                          >
+                            查看该版本
+                          </button>
+                        )}
                       </span>
                     )
                   ) : (

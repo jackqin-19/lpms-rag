@@ -16,7 +16,7 @@ export const domains = [
 ];
 export const stateNames = {
   draft: "待检查",
-  published: "可检索",
+  published: "已启用",
   superseded: "历史版本",
   withdrawn: "已停用",
 };

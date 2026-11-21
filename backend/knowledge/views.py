@@ -15,10 +15,11 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
-from rag_system.contracts import AskRequest, IngestRequest, SourceMetadata, PublishRequest, WithdrawRequest
+from rag_system.contracts import AskRequest, IngestRequest, SourceMetadata, PublishRequest, WithdrawRequest, ReindexRequest
 from rag_system.services.knowledge import count_body
 from backend.knowledge.models import ProcessingTask, Revision, Source, Unit, WorkerState
 from backend.knowledge.service import get_rag
+from backend.knowledge.document_presentation import decorate_documents, reading_blocks
 
 DOMAINS = [
     {'key':'loose_parts','label':'松脱部件','subtitle':'一回路松脱部件状态监测与故障诊断','keywords':['Loose parts monitoring','Impact localization','Acoustic emission']},
@@ -28,7 +29,8 @@ DOMAINS = [
 ]
 
 def task_data(row):
-    return {key:getattr(row,key) for key in ('id','kind','label','status','result','error','attempts','created_at','started_at','finished_at','updated_at')}
+    return {**{key:getattr(row,key) for key in ('id','kind','label','status','result','error','attempts','created_at','started_at','finished_at','updated_at')},
+            'revision_id':row.payload.get('revision_id') or (row.result.get('id') if row.kind=='ingest' else None)}
 
 def existing_document(document_id):
     try:return get_rag().document(document_id)
@@ -68,11 +70,15 @@ def worker_health(request):
 
 @api_view(['GET'])
 def documents(request):
-    return Response(get_rag().documents())
+    rag=get_rag()
+    return Response(decorate_documents(rag.documents(),rag.config['embedding'].get('index_version',rag.config['embedding']['model'])))
 
 @api_view(['GET'])
 def document(request, document_id):
-    return Response(existing_document(document_id))
+    rag=get_rag();doc=existing_document(document_id)
+    listed=next(row for row in rag.documents() if row['id']==document_id)
+    presented=decorate_documents([listed],rag.config['embedding'].get('index_version',rag.config['embedding']['model']))[0]
+    return Response({**doc,**presented,'reading_blocks':reading_blocks(doc)})
 
 @api_view(['GET'])
 def units(request, document_id):
@@ -93,6 +99,18 @@ def original(request, document_id):
     if path.suffix.lower() in ('.html','.htm','.xml'):
         response['Content-Type']='text/plain; charset=utf-8'
         response['Content-Security-Policy']="sandbox; default-src 'none'"
+    return response
+
+@api_view(['GET'])
+def original_page(request, document_id, page):
+    from rag_system.documents.page_preview import render_original_page
+    rag=get_rag();doc=existing_document(document_id);original=rag.repository.original_path(doc)
+    if not original.is_file():raise NotFound('留存原件不存在')
+    try:
+        rendered=render_original_page(original,doc['sha256'],page,settings.KNOWLEDGE_PAGE_PREVIEWS,settings.PDF_PREVIEW_RENDERER)
+    except RuntimeError as error:return Response({'detail':str(error)},status=503)
+    response=FileResponse(rendered.open('rb'),content_type='image/png')
+    response['Cache-Control']='private, max-age=3600'
     return response
 
 @api_view(['GET'])
@@ -134,6 +152,8 @@ class UploadSerializer(serializers.Serializer):
     equipment=serializers.CharField(required=False,allow_blank=True,default='*',max_length=120)
     condition=serializers.CharField(required=False,allow_blank=True,default='*',max_length=120)
     metadata=serializers.JSONField(required=False,default=dict)
+    source_id=serializers.CharField(required=False,allow_null=True,max_length=40)
+    new_source=serializers.BooleanField(required=False,default=False)
     def to_internal_value(self,data):
         unknown=set(data)-set(self.fields)
         if unknown:raise serializers.ValidationError({'detail':'未支持的字段：'+','.join(sorted(unknown))})
@@ -161,6 +181,11 @@ def ingest(request):
         filename=Path(file.name.replace('\\','/')).name
         metadata=data.pop('metadata')
     metadata=SourceMetadata.model_validate(metadata).model_dump()
+    source_id=data.get('source_id')
+    if source_id and data.get('new_source'):raise ValueError('新增资料和更新已有资料不能同时选择')
+    if source_id and not Source.objects.filter(pk=source_id).exists():raise ValueError('待更新资料不存在，请重新选择')
+    if data.get('new_source') and Source.objects.filter(filename__iexact=filename).exists():
+        raise ValueError('已存在同名资料，请选择“更新已有资料”或使用不同文件名')
     digest=hashlib.sha256(raw).hexdigest();suffix=Path(filename).suffix.lower()
     path=settings.KNOWLEDGE_ORIGINALS/(digest+suffix);path.parent.mkdir(parents=True,exist_ok=True)
     if not path.exists():
@@ -183,7 +208,9 @@ def publish(request):
         result = get_rag().publish(data.document_id,acknowledge_warnings=data.acknowledge_warnings,
             count_as_qualified=data.count_as_qualified,review_note=data.review_note)
         if not was_published:
-            task = ProcessingTask.objects.create(kind='reindex',label='准备新启用资料的语义检索')
+            rag=get_rag()
+            task = ProcessingTask.objects.create(kind='reindex',label='准备新启用资料的语义检索',payload={'revision_id':data.document_id,
+                'index_version':rag.config['embedding'].get('index_version',rag.config['embedding']['model'])})
             result = {**result,'index_task_id':task.id}
     return Response(result)
 
@@ -194,9 +221,16 @@ def withdraw(request):
 
 @api_view(['POST'])
 def reindex(request):
-    active=ProcessingTask.objects.filter(kind='reindex',status__in=['queued','running']).first()
+    target=ReindexRequest.model_validate(request.data).document_id
+    payload={}
+    if target:
+        doc=existing_document(target)
+        if not doc['published']:raise ValueError('请先启用资料，再准备语义检索')
+        rag=get_rag();payload={'revision_id':target,'index_version':rag.config['embedding'].get('index_version',rag.config['embedding']['model'])}
+    tasks=ProcessingTask.objects.filter(kind='reindex',status__in=['queued','running'])
+    active=(tasks.filter(payload__revision_id=target,payload__index_version=payload['index_version']).first() if target else tasks.first())
     if active:return Response(task_data(active),status=202)
-    return Response(task_data(ProcessingTask.objects.create(kind='reindex',label='更新已发布资料的向量索引')),status=202)
+    return Response(task_data(ProcessingTask.objects.create(kind='reindex',label='重新准备资料的语义检索' if target else '更新已发布资料的向量索引',payload=payload)),status=202)
 
 @api_view(['GET'])
 def tasks(request):

@@ -19,13 +19,17 @@ class PostgreSQLRepository:
 
     def _document(self, row):
         result = {field: getattr(row, field) for field in ('id','title','version','equipment','condition','sha256',
-            'original_suffix','body','metadata','parser','warnings','status','qualified','source_id')}
-        result.update(filename=row.source.filename, created_at=row.created_at.isoformat(),
+            'original_suffix','original_filename','processing','body','metadata','parser','warnings','status','qualified','source_id')}
+        result.update(filename=row.original_filename or row.source.filename, source_filename=row.source.filename, created_at=row.created_at.isoformat(),
             updated_at=row.created_at.isoformat(), published=row.status=='published')
         return result
 
     @transaction.atomic
-    def create_revision(self, filename, raw, title, version, equipment, condition, metadata, body, parser, warnings, units):
+    def create_revision(self, filename, raw, title, version, equipment, condition, metadata, body, parser, warnings, units, source_id=None, new_source=False, processing=None):
+        if source_id and new_source:raise ValueError('新增资料和更新已有资料不能同时选择')
+        source = Source.objects.filter(pk=source_id).first() if source_id else Source.objects.filter(filename__iexact=filename).first()
+        if source_id and source is None:raise ValueError('待更新资料不存在，请重新选择')
+        if new_source and source is not None:raise ValueError('已存在同名资料，请选择“更新已有资料”或使用不同文件名')
         digest = hashlib.sha256(raw).hexdigest()
         original = settings.KNOWLEDGE_ORIGINALS / (digest + Path(filename).suffix.lower())
         original.parent.mkdir(parents=True, exist_ok=True)
@@ -36,19 +40,19 @@ class PostgreSQLRepository:
                 pass
         if hashlib.sha256(original.read_bytes()).hexdigest() != digest:
             raise ValueError('留存原件指纹不匹配，停止入库')
-        source = Source.objects.filter(filename__iexact=filename).first()
         if source is None:
-            source, _ = Source.objects.get_or_create(id=hashlib.sha256(filename.casefold().encode()).hexdigest()[:20], defaults={'filename':filename})
+            source, created = Source.objects.get_or_create(id=hashlib.sha256(filename.casefold().encode()).hexdigest()[:20], defaults={'filename':filename})
+            if new_source and not created:raise ValueError('已存在同名资料，请选择更新已有资料')
         Source.objects.select_for_update().get(pk=source.pk)
         old = source.revisions.order_by('-sequence').first()
         identity = dict(title=title,version=version,equipment=equipment,condition=condition,metadata=metadata,body=body,parser=parser,warnings=warnings,sha256=digest)
         comparable = [{k: unit[k] for k in ('heading','location','content','metadata')} for unit in units]
-        if old and old.status != 'withdrawn' and all(getattr(old,k)==v for k,v in identity.items()):
+        if old and old.status != 'withdrawn' and (old.original_filename or source.filename)==filename and old.processing==(processing or {}) and all(getattr(old,k)==v for k,v in identity.items()):
             previous = list(old.units.order_by('sequence').values('heading','location','content','metadata'))
             if previous == comparable:
                 return dict(id=old.id,source_id=source.id,unchanged=True,chunks=len(previous),status=old.status,warnings=old.warnings)
         sequence = (Revision.objects.aggregate(value=Max('sequence'))['value'] or 0)+1
-        row = Revision.objects.create(id=uuid.uuid4().hex,source=source,original_suffix=Path(filename).suffix.lower(),sequence=sequence,**identity)
+        row = Revision.objects.create(id=uuid.uuid4().hex,source=source,original_suffix=Path(filename).suffix.lower(),original_filename=filename,processing=processing or {},sequence=sequence,**identity)
         Unit.objects.bulk_create([Unit(id=f'{row.id}-{index}', revision=row, sequence=index, **unit) for index,unit in enumerate(comparable)])
         Event.objects.create(revision=row,action='ingested',detail={'filename':filename,'version':version,'parser':parser,'warnings':warnings,'units':len(units)})
         return dict(id=row.id,source_id=source.id,unchanged=False,chunks=len(units),status='draft',warnings=warnings)
@@ -56,10 +60,11 @@ class PostgreSQLRepository:
     def documents(self, embed_model):
         rows = Revision.objects.select_related('source').annotate(chunks=Count('units'),
             withheld_chunks=Count('units',filter=Q(units__metadata__retrieval_status='withheld')),
-            embedded=Count('units',filter=Q(units__vector__isnull=False,units__embed_model=embed_model))).order_by('-sequence')
+            embedded=Count('units',filter=Q(units__vector__isnull=False,units__embed_model=embed_model)),
+            retrievable_embedded=Count('units',filter=Q(units__vector__isnull=False,units__embed_model=embed_model)&(Q(units__metadata__retrieval_status__isnull=True)|~Q(units__metadata__retrieval_status='withheld')))).order_by('-sequence')
         result=[]
         for row in rows:
-            item=self._document(row);item.pop('body');item.update(chunks=row.chunks,embedded=row.embedded,withheld_chunks=row.withheld_chunks);result.append(item)
+            item=self._document(row);item.pop('body');item.update(chunks=row.chunks,embedded=row.embedded,withheld_chunks=row.withheld_chunks,retrievable_embedded=row.retrievable_embedded);result.append(item)
         return result
 
     def document(self, revision_id):
@@ -108,7 +113,7 @@ class PostgreSQLRepository:
         for row in Unit.objects.select_related('revision__source').filter(revision__status='published').order_by('revision__source_id','sequence'):
             item=self._unit(row);rev=row.revision
             item.update(doc_id=rev.id,source_id=rev.source_id,title=rev.title,version=rev.version,equipment=rev.equipment,
-                condition=rev.condition,sha256=rev.sha256,qualified=rev.qualified,source_metadata=encode(rev.metadata),filename=rev.source.filename)
+                condition=rev.condition,sha256=rev.sha256,qualified=rev.qualified,source_metadata=encode(rev.metadata),filename=rev.original_filename or rev.source.filename)
             output.append(item)
         return output
 

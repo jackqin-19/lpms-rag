@@ -31,6 +31,8 @@ export default function Workspace() {
   const [error, setError] = useState("");
   const [domain, setDomain] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadMode, setUploadMode] = useState("new");
+  const [uploadTarget, setUploadTarget] = useState("");
   const [detail, setDetail] = useState(null);
   const [detailUnits, setDetailUnits] = useState([]);
   const [history, setHistory] = useState(null);
@@ -60,8 +62,51 @@ export default function Workspace() {
     ]);
     setStatus(s);
     setDocs(d);
+    setDetail((current) => {
+      const latest =
+        current?.metadata && d.find((item) => item.id === current.id);
+      return latest
+        ? {
+            ...current,
+            ...latest,
+            body: current.body,
+            reading_blocks: current.reading_blocks,
+            processing: current.processing,
+          }
+        : current;
+    });
     setJobs(j);
     setError("");
+  };
+  const openImport = () => {
+    setUploadMode("new");
+    setUploadTarget("");
+    setFiles([]);
+    uploadForm.resetFields();
+    setUploadOpen(true);
+  };
+  const chooseUploadTarget = (sourceId, selected = null) => {
+    const source = selected || docs.find((item) => item.source_id === sourceId);
+    setUploadTarget(sourceId || "");
+    uploadForm.resetFields();
+    if (source)
+      uploadForm.setFieldsValue({
+        title: source.title,
+        domain: source.metadata.domain,
+        language: source.metadata.language,
+        material_type: source.metadata.material_type,
+      });
+  };
+  const uploadVersion = (source) => {
+    setFiles([]);
+    setUploadMode("update");
+    chooseUploadTarget(source.source_id, source);
+    setUploadOpen(true);
+  };
+  const changeUploadMode = (value) => {
+    setUploadMode(value);
+    setUploadTarget("");
+    uploadForm.resetFields();
   };
   useEffect(() => {
     api("bootstrap")
@@ -106,6 +151,8 @@ export default function Workspace() {
   const importFile = async () => {
     try {
       if (!files[0]) return message.warning("请先选择资料原件");
+      if (uploadMode === "update" && !uploadTarget)
+        return message.warning("请选择要更新的已有资料");
       const v = await uploadForm.validateFields();
       setUploading(true);
       const data = new FormData();
@@ -114,6 +161,8 @@ export default function Workspace() {
       data.append("version", v.version);
       data.append("equipment", v.equipment || "*");
       data.append("condition", v.condition || "*");
+      if (uploadMode === "update") data.append("source_id", uploadTarget);
+      else data.append("new_source", "true");
       data.append(
         "metadata",
         JSON.stringify({
@@ -136,6 +185,8 @@ export default function Workspace() {
       await api("ingest", data);
       message.success("原件已接收，资料正在后台整理");
       setUploadOpen(false);
+      detailSequence.current++;
+      setDetail(null);
       setFiles([]);
       uploadForm.resetFields();
       navigate("tasks");
@@ -210,6 +261,15 @@ export default function Workspace() {
       await load();
     } catch (e) {
       message.error(e.message);
+    }
+  };
+  const prepareDocument = async (id) => {
+    try {
+      await api("reindex", { document_id: id });
+      message.success("此版本已排队准备语义检索");
+      await load();
+    } catch (error) {
+      message.error(error.message);
     }
   };
   const currentDocs = docs.filter((d) =>
@@ -373,7 +433,7 @@ export default function Workspace() {
                     <Button
                       type="primary"
                       icon={<Icon name="plus" size={15} />}
-                      onClick={() => setUploadOpen(true)}
+                      onClick={openImport}
                     >
                       导入资料
                     </Button>
@@ -428,7 +488,7 @@ export default function Workspace() {
                 setShowHistory={setShowHistory}
                 filtered={filtered}
                 openDetail={openDetail}
-                setUploadOpen={setUploadOpen}
+                setUploadOpen={openImport}
               />
             )}
             {page === "retrieval" && status && (
@@ -440,7 +500,7 @@ export default function Workspace() {
                 jobs={jobs}
                 load={load}
                 openDetail={openDetail}
-                setUploadOpen={setUploadOpen}
+                setUploadOpen={openImport}
               />
             )}
             {page === "settings" && status && <Settings status={status} />}
@@ -463,6 +523,10 @@ export default function Workspace() {
         message={message}
         uploadForm={uploadForm}
         documents={docs}
+        uploadMode={uploadMode}
+        uploadTarget={uploadTarget}
+        changeUploadMode={changeUploadMode}
+        chooseUploadTarget={chooseUploadTarget}
       />
       <SourceDrawer
         detail={detail}
@@ -475,6 +539,8 @@ export default function Workspace() {
         reviewForm={reviewForm}
         setReviewOpen={setReviewOpen}
         detailSequence={detailSequence}
+        onUploadVersion={uploadVersion}
+        onPrepareRetrieval={prepareDocument}
       />
       <ReviewModal
         reviewOpen={reviewOpen}

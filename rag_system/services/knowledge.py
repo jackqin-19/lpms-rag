@@ -29,7 +29,7 @@ class KnowledgeService:
     def __init__(self, repository, client, config, model_lock):
         self.repository, self.client, self.config, self.model_lock = repository, client, config, model_lock
 
-    def ingest(self, filename, raw, title="", version="", equipment="*", condition="*", published=False, metadata=None):
+    def ingest(self, filename, raw, title="", version="", equipment="*", condition="*", published=False, metadata=None, source_id=None, new_source=False):
         filename = Path(filename.replace("\\", "/")).name
         if not filename or len(filename) > 240:
             raise ValueError("文件名无效")
@@ -40,12 +40,26 @@ class KnowledgeService:
         if published:
             raise ValueError("资料必须先导入、核对，再单独发布；不支持绕过核对自动发布")
         metadata = SourceMetadata.model_validate(metadata or {}).model_dump()
+        if source_id and new_source:
+            raise ValueError('新增资料和更新已有资料不能同时选择')
         parsed = parse_document(filename, raw)
         units = split_document(parsed, title or filename)
+        blocks, parts, offset = [], [], 0
+        for section in parsed.sections:
+            prefix = f'【{section.label}】\n'
+            start = offset + len(prefix)
+            blocks.append({'label':section.label,'pdf_page':section.pdf_page,'start':start,
+                           'end':start+len(section.text),'text_chars':len(section.text.strip())})
+            part = prefix + section.text
+            parts.append(part);offset += len(part)+2
+        processing = {'schema_version':1,'mode':'file_text','blocks':blocks,
+                      'pdf_pages_total':len(parsed.sections) if parsed.parser=='pypdf-text' else None,
+                      'empty_pdf_pages':[s.pdf_page for s in parsed.sections if s.pdf_page and not s.text.strip()],
+                      'completeness_verified':False}
         return self.repository.create_revision(filename, raw, title.strip() or filename, version.strip(),
             equipment.strip() or "*", condition.strip() or "*", metadata,
-            "\n\n".join(f"【{section.label}】\n{section.text}" for section in parsed.sections),
-            parsed.parser, parsed.warnings, units)
+            "\n\n".join(parts), parsed.parser, parsed.warnings, units,
+            source_id=source_id,new_source=new_source,processing=processing)
 
     def ingest_prepared(self, source, units, raw):
         if hashlib.sha256(raw).hexdigest() != source["sha256"]:

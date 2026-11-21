@@ -3,6 +3,7 @@ import { Button, Input, Select, Table, Switch } from "antd";
 import { domains, stateNames, typeNames, langNames } from "../lib/catalog";
 import Icon from "../components/Icon";
 import DocumentWorkflow from "../components/DocumentWorkflow";
+import RetrievalReadiness from "../components/RetrievalReadiness";
 import { StatusTag, FileMark, InfoEmpty } from "../components/common";
 const { TextArea } = Input;
 export default function Library({
@@ -24,7 +25,7 @@ export default function Library({
   const columns = [
     {
       title: "资料名称",
-      width: 385,
+      width: 340,
       key: "title",
       render: (_, d) => (
         <button className="doc-title-cell" onClick={() => openDetail(d.id)}>
@@ -33,6 +34,9 @@ export default function Library({
             <strong>{d.title}</strong>
             <small>
               {d.version} <b>·</b> {d.filename}
+            </small>
+            <small className={"coverage-label " + d.coverage?.mode}>
+              {d.coverage?.label || "处理范围未记录"}
             </small>
           </span>
         </button>
@@ -81,9 +85,9 @@ export default function Library({
       ),
     },
     {
-      title: "状态",
+      title: "启用与检索状态",
       key: "status",
-      width: 110,
+      width: 210,
       render: (_, d) => (
         <div className="doc-state-stack">
           {d.published && d.chunks > 0 && d.withheld_chunks === d.chunks ? (
@@ -94,6 +98,7 @@ export default function Library({
           {d.published &&
             d.withheld_chunks > 0 &&
             d.withheld_chunks < d.chunks && <small>部分单元暂停</small>}
+          <RetrievalReadiness value={d.retrieval_readiness} />
         </div>
       ),
     },

@@ -49,6 +49,8 @@ PostgreSQL已经部署；下表中pgvector、Docling/OCR等仍仅核对官方能
 
 ## 0.3依赖与资料状态补充
 
+2026-11-21原页对照使用本机已安装Poppler 26.07.0的pdftoppm（Codex本机运行环境所带工具），官方项目入口：https://poppler.freedesktop.org/ 。本仓库只保存调用代码，不分发其二进制。项目离线打包时应核对实际工具及随附许可证；缺少工具仅影响页图预览，不影响留存原件打开。RAG_PDFTOPPM配置及实际渲染验证见docs/DOCUMENT_CLARITY_20261121.md。
+
 Python直依赖见requirements.txt，安装环境快照见requirements-lock.txt；前端完整依赖见frontend/package-lock.json。Prettier与ESLint仅用于开发检查，不是服务端运行组件。许可证汇总不是完整法律意见，离线包仍需保留所有实际依赖与二进制附带声明。
 
 本轮完整npm audit报告4项高风险开发依赖归属（Vite及传递依赖）；audit --omit=dev运行依赖告警0。Vite8.0.10按指定版本保留，项目禁用dev快捷入口且由Django提供build产物；这不等于漏洞修复。已将版本协调作为部署限制记录。官方安全入口：https://github.com/vitejs/vite/security 。

@@ -34,7 +34,7 @@ export default function ReviewModal({
       {!!detail?.warnings?.length && (
         <Alert
           type="warning"
-          title={`有 ${detail.warnings.length} 条解析提示，请先在“文件读取结果”中查看。`}
+          title={`有 ${detail.warnings.length} 条解析提示，请先在“已保存正文”中查看。`}
         />
       )}
       <Form form={reviewForm} layout="vertical">
