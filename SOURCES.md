@@ -28,6 +28,7 @@
 | Django异步StreamingHttpResponse | https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.StreamingHttpResponse | ASGI下使用异步迭代器发送真实SSE，后台推理与页面连接分开；不是WSGI伪流式 |
 | Uvicorn | https://github.com/encode/uvicorn | BSD-3-Clause |
 | pypdf | https://github.com/py-pdf/pypdf | BSD-3-Clause；不提供 OCR |
+| fontTools4.68.0 | https://pypi.org/project/fonttools/4.68.0/ · https://github.com/fonttools/fonttools | MIT；补齐PDF字体映射依赖，实际版本锁定；不等于公式或符号已专业审定 |
 | python-docx | https://github.com/python-openxml/python-docx | MIT |
 | CPython | https://docs.python.org/3.12/license.html | PSF 许可；3.12.14 从本机已提供的独立运行时复制，许可随运行时保留 |
 

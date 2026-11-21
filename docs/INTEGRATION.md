@@ -158,3 +158,9 @@ question支持已登记报告代码的完整排版变体及NRC RIS/IN编号，�
 该通知仅在详情显示，候选未选入的统计不传给模型当作资料缺口。跨语言指定来源的多子问可各保留第二语义候选，最多在原top_k上增加子问数，字符预算不变；只表示更多候选进入核对，不是相关性或结论正确保证。
 
 部分保留新增可选validation.answer_completeness:partial及usage.answer_partial_fallback（used、段落数量、unresolved_references、retained_text_chars、semantic_support_proven:false）；主界面通知partial_answer_retained明确未答全。仍保留claim_support:not_automatically_verified，不能当作语义通过。usage.answer_compaction报告removed_exact_duplicates或concise_repair:not_adopted；精简未采用时保留原答。generation_evidence_citations继续同步实际证据，不重排引用；请求、数据库及模型协议无迁移。详情见PARTIAL_AND_CONCISE_20261120.md。
+
+## 2026-11-21资源文件交付协议
+
+新增显式CLI输出`knowledge-resource-package.v1`，不是HTTP请求或自动导入协议。`body/units.jsonl`为unit_id/content；`metadata/units.jsonl`按unit_id关联来源版本、原文定位、角色/逐字实体、关系、附件、候选排除及审校状态；sources/attachments/summary/schema为JSON；provenance保存可重建快照；manifest登记冻结文件大小和SHA-256。数据字典及计数规则随包。
+
+当前REST、数据库与向量格式不变，无迁移，无自动重处理或发布。规范单元通过member_unit_ids回查原检索片段，不可把新单元ID直接冒充现有API evidence的ID。旧导出接口不自动变为完整资源打包接口。详见[资源交付与命令](RESOURCE_DELIVERY_524_20261121.md)。
