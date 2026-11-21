@@ -157,6 +157,17 @@ class RetrievalEngine:
         candidate_k = self.config["retrieval"].get("candidate_k", 10)
         model = self.config["embedding"].get("index_version", self.config["embedding"]["model"])
         eligible = [row for row in rows if row["vector"] and row["embed_model"] == model]
+        # A whole bilingual comparison can be dominated by its first topic.
+        # Rank the literal subquestion within its explicitly named document.
+        foreign_segments = {}
+        if len(requested) > 1:
+            for code in requested:
+                segment = DOI.sub(' ', PATENT.sub(' ', scope.segments.get(code, ''))).strip(' 和与及、/ ')
+                source_langs = {r['_source'].get('language') for r in rows if code in row_document_ids(r)}
+                if not scope.clauses.get(code) and (query_language(segment), source_langs) in (
+                        ('zh', {'en'}), ('en', {'zh'})):
+                    foreign_segments[code] = segment
+        segment_heads = {}
         if len(eligible) != len(rows):
             warn("index_pending", "有已发布资料尚未编码；当前仍可关键词检索，更新向量索引后启用语义检索。", "detail")
 
@@ -175,9 +186,23 @@ class RetrievalEngine:
         semantic_succeeded = False
         if semantic and eligible:
             try:
-                vectors = self.client.embed([query for _, query, _ in queries])
-                if len(vectors) != len(queries):
+                texts = [query for _, query, _ in queries] + list(foreign_segments.values())
+                vectors = self.client.embed(texts)
+                if len(vectors) != len(texts):
                     raise ValueError("问题向量数量不匹配")
+                for code, vector in zip(foreign_segments, vectors[len(queries):]):
+                    candidates = [r for r in eligible if code in row_document_ids(r)]
+                    segment = foreign_segments[code]
+                    if (re.search(r'模拟|试验|实验|测试', segment) and
+                            re.search(r'(?:什么|哪种|何种|哪个).{0,8}(?:平台|试验台|实验台)', segment)):
+                        apparatus = [r for r in candidates if re.search(
+                            r'\b(?:test (?:bench|rig|platform)|experimental (?:setup|platform|rig))\b', r['content'], re.I)]
+                        candidates = apparatus or candidates
+                    ranking = [(cosine(vector, json.loads(r['vector'])), r['id']) for r in candidates]
+                    if ranking:
+                        best, cid = max(ranking, key=lambda result: (result[0], result[1]))
+                        if best >= self.config['retrieval'].get('scoped_cross_language_min_similarity', 0.35):
+                            segment_heads[code] = cid
                 threshold = self.config["embedding"].get("min_similarity", 0.5)
                 if cross_scoped:
                     threshold = min(threshold, self.config['retrieval'].get('scoped_cross_language_min_similarity',0.35))
@@ -189,6 +214,7 @@ class RetrievalEngine:
                     merge(ranking, kind + ":semantic", weight)
                 semantic_succeeded = True
             except Exception as error:
+                segment_heads.clear()
                 warn("semantic_fallback", "语义检索失败，保留关键词检索：" + str(error)[:180])
         order = sorted(scores, key=lambda cid: (-scores[cid], cid))
         # Protect the strongest original-question keyword hit as well as the
@@ -249,10 +275,12 @@ class RetrievalEngine:
                 local_ids += [cid for cid in order if cid not in local_ids and code in row_document_ids(lookup[cid])]
                 closed = next((cid for cid in local_ids if _explicit_category_lookup(local_context, lookup[cid])
                     or direct_alarm_branches(local_context, lookup[cid]) or direct_inclusion(local_context, lookup[cid])), None)
-                head = closed or next(iter(local_ids), None)
+                head = closed or segment_heads.get(code) or next(iter(local_ids), None)
                 if head:
                     protected.append(head)
                     reasons[head].add("question:source_segment")
+                    if head == segment_heads.get(code):
+                        reasons[head].add("question:source_segment_semantic")
                     if closed:
                         closed_sources.add(code)
         protected = list(dict.fromkeys(protected))

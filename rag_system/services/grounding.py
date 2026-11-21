@@ -3,6 +3,7 @@ import re
 
 
 EXPANSION = re.compile(r'(?<![A-Za-z0-9])(?:\*\*)?([A-Z][A-Z0-9-]{1,11}s?)(?:\*\*)?\s*[（(]([^()（）\n]{4,100})[）)]')
+STICKING_CRITERION_ISSUE = '请保留该卡滞判断的两个比较关系：逐项说明力矩信号与阈值的关系、阀位动作参数的取值，并保留时间条件'
 
 
 def normalize_citations(answer):
@@ -83,16 +84,12 @@ def grounding_issues(answer, evidence, question=''):
                 previous = text
             elif text:
                 previous = ''
-    from rag_system.retrieval.scope import document_ids
+    from rag_system.retrieval.scope import document_ids, mentions, normalized
     known=set(document_ids(question))
     for item in evidence:
         known.update(document_ids(item.get('version','')+' '+item.get('title','')+' '+item['content']))
     if set(document_ids(answer))-known:
         issues.append('回答出现本轮问题和原文均未包含的文献编号，请逐字使用已有资料编号')
-    original_texts = [re.sub(r'\s+','',e['content']) for e in evidence]
-    for quote in re.finditer(r'(?:原文|文献)[^。\n“"]{0,16}(?:指出|写道|提到|记载|表述)[：:，,]?\s*[“"]([^”"\n]{8,})[”"]',answer):
-        if not any(re.sub(r'\s+','',quote.group(1)) in source for source in original_texts):
-            issues.append('声称逐字引文的文字未出现在本轮原文中')
     for paragraph in re.split(r'\n\s*\n', answer):
         refs = re.findall(r'\[(E\d+)\]', paragraph)
         if not refs:
@@ -141,8 +138,50 @@ def grounding_issues(answer, evidence, question=''):
     from rag_system.services.reference_review import claim_spans
     for claim in claim_spans(answer):
         refs=re.findall(r'E\d+',answer[claim['start']:claim['end']])
+        cited_items = [item for item in evidence if item['citation'] in refs]
+        # An earlier source number can never cover a later, standalone causal
+        # assertion. Keep statements about missing evidence as ordinary gaps.
+        paragraphs = re.split(r'\n\s*\n', claim['text'])
+        for paragraph in (paragraphs[:-1] if refs else paragraphs):
+            for sentence in re.split(r'[。！？]|(?<=[.!?])\s+', paragraph):
+                if sentence.rstrip().endswith(('：', ':', '？', '?')):
+                    continue
+                if (re.search(r'原因(?:是|在于)|导致|因而|因此|根因|\b(?:because|therefore|caused by|root cause)\b', sentence, re.I)
+                        and not re.search(r'未(?:说明|提供|给出|证实)|(?:无法|难以|不能)(?:确定|判断|据此|说明|推断)|'
+                                          r'\b(?:insufficient evidence|cannot (?:determine|infer)|not (?:specified|established))\b', sentence, re.I)):
+                    issues.append('另起的原因解释没有对应引用，请标出直接支持该解释的原段；资料未给原因时说明缺口')
+        for quote in re.finditer(r'(?:原文|文献)[^。\n“"]{0,16}(?:指出|写道|提到|记载|表述)[：:，,]?\s*[“"]([^”"\n]{8,})[”"]', claim['text']):
+            literal = re.sub(r'\s+', '', quote[1])
+            if not any(literal in re.sub(r'\s+', '', item['content']) for item in cited_items):
+                issues.append('逐字引文未出现在这句话所引的原文中，请核对引文和编号')
+        # A direct attribution such as "CN…B指出" can be checked without
+        # guessing whether a paraphrase and the source mean the same thing.
+        for code, _, end in mentions(claim['text']):
+            if not re.match(r'\s*(?:中(?:明确)?|明确)?(?:指出|记载|提出|报告|规定|写道|reports\b|states\b)', normalized(claim['text'])[end:], re.I):
+                continue
+            identified = set()
+            for item in cited_items:
+                identified.update(document_ids(' '.join([item.get('version', ''), item.get('title', ''),
+                                                         (item.get('source_metadata') or {}).get('code', '')])))
+                identified.update(document_ids(item['content']))
+            if refs and code in known and code not in identified:
+                issues.append(f'{code}的表述与本句引用的资料编号不一致，请分别列出各来源的结论')
         source='\n'.join(by_id.get(ref,'') for ref in refs)
         text=claim['text']
+        if (re.search(r'直接变量', question) and re.search(r'直接变量', text)
+                and re.search(r'不能|无法|不宜|不适[合用]', text)
+                and re.search(r'indirect variable[^.]{0,180}cannot accurately predict', source, re.I)
+                and not re.search(r'\bdirect variables?(?:(?![.!?]\s+[A-Z]).){0,160}?(?:not suitable|cannot)|power signal cannot', source, re.I | re.S)):
+            issues.append('该原段的不能准确预测针对间接变量；请核对直接变量的限制和允许用途分别由哪一段说明')
+        # A comparison may name both variables while omitting the predicates
+        # that actually define the decision. Check the locally cited block.
+        if (re.search(r'卡滞.{0,15}(?:判断|判定|依据|条件)|(?:判断|判定).{0,10}卡滞', question)
+                and '卡滞' in text and '力矩' in source and '动作参数为零' in source
+                and re.search(r'力矩信号达到.{0,3}力矩阈值', source)):
+            zero = re.search(r'(?:为|等于|等於|是|=|＝)\s*(?:零|0)|零值', text)
+            reaches = re.search(r'(?:达到|达到了|到达|达到或超过|触及|达|≥|>=).{0,6}(?:门限|阈值)', text)
+            if not zero or not reaches:
+                issues.append(STICKING_CRITERION_ISSUE)
         scope_note='请按原文陈述无需进一步行动的对象和范围，不作超出原文的范围概括'
         if re.search(r'will continue|仍将继续|继续开展',source,re.I):
             scope_note='请按原文分别陈述无需进一步行动的对象和范围，以及继续分析的对象和范围；两者不能合并'

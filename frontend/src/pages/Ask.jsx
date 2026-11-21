@@ -16,9 +16,11 @@ import Icon from "../components/Icon";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import SourcePageLinks from "../components/SourcePageLinks";
 import RawEvidenceCards from "../components/RawEvidenceCards";
+import EvidenceText from "../components/EvidenceText";
 import PanelResizeHandle from "../components/PanelResizeHandle";
 import useMediaQuery from "../lib/useMediaQuery";
 import { domains } from "../lib/catalog";
+import { citationPassages } from "../lib/citationPassages";
 
 const phases = {
   waiting: "等待本地模型",
@@ -52,6 +54,12 @@ export default function Ask({
     nearBottom = useRef(true);
   const selected = chat.selected;
   const evidence = selected?.result?.evidence || selected?.draftEvidence || [];
+  const hasFinalAnswer = selected?.status === "completed" && selected.generate !== false &&
+    selected.result?.mode !== "原文摘录" && Boolean(selected.answer);
+  const retained = selected?.result?.stats?.usage?.answer_partial_fallback?.retained_text_chars;
+  const passages = citationPassages(hasFinalAnswer
+    ? Array.from(selected.answer).slice(0, retained).join("")
+    : "", evidence);
   const isGeneral = selected ? selected.use_knowledge === false : !useKnowledge;
   useEffect(() => {
     if (!desktopHistory) setConversationsOpen(false);
@@ -225,7 +233,7 @@ export default function Ask({
       )}
       {prefix && (
         <p className="drawer-source-count">
-          {evidence.length} 段引用 · 所选回答
+          取回 {evidence.length} 段原文
         </p>
       )}
       {selected?.result?.mode === "原文摘录" && (
@@ -240,7 +248,9 @@ export default function Ask({
           <div className="evidence-note">
             {selected?.generate === false
               ? "原文已在对话中展示，此处核对来源与版本。"
-              : "公开参考资料 · 工程适用性需结合实际条件核对"}
+              : hasFinalAnswer
+                ? `回答标注了 ${passages.size} 段，共取回 ${evidence.length} 段。可逐段对照回答和原文。`
+                : "公开参考资料 · 工程适用性需结合实际条件核对"}
           </div>
           {evidence.map((e) => (
             <article
@@ -253,7 +263,7 @@ export default function Ask({
             >
               <div className="source-passage-label">
                 <span>{e.citation}</span>
-                <small>{e.version}</small>
+                <small>{hasFinalAnswer && (passages.has(e.citation) ? "回答已引用 · " : "仅检索到 · ")}{e.version}</small>
               </div>
               <button
                 className="source-title"
@@ -265,7 +275,13 @@ export default function Ask({
               <div className="source-location">{e.location}</div>
               {selected?.generate !== false && (
                 <>
-                  <p>{e.content}</p>
+                  {passages.has(e.citation) && (
+                    <details className="citation-comparison" key={selected.id + e.citation + (chat.citation === e.citation)} open={chat.citation === e.citation}>
+                      <summary>回答中引用此段的文字</summary>
+                      {passages.get(e.citation).map((excerpt, index) => <p key={index}>{excerpt}</p>)}
+                    </details>
+                  )}
+                  <EvidenceText item={e} />
                   {e.unit_metadata?.context_included && (
                     <div className="source-location">
                       已合并必要原文上下文，出处分别保留
@@ -326,7 +342,7 @@ export default function Ask({
                       <b>{selected.result.stats.semantic_candidates || 0}</b>
                     </span>
                     <span>
-                      采用证据 <b>{evidence.length}</b>
+                      取回原文 <b>{evidence.length}</b>
                     </span>
                   </div>
                   {(selected.result.notices || []).map((n, i) => (

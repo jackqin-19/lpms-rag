@@ -1,7 +1,54 @@
 import unittest
+
 from unittest.mock import patch
 from tests.helpers import RagTestCase
 from rag_system.services.grounding import normalize_quantified_list, grounding_issues
+
+
+class CrossSourceAttributionTests(unittest.TestCase):
+    evidence = [
+        {'citation': 'E1', 'version': 'CN123456789A', 'content': '历史记录用于建立对照样本。'},
+        {'citation': 'E2', 'version': 'CN987654321B', 'content': '实验台用于采集独立样本。'},
+    ]
+
+    def test_quote_present_elsewhere_is_still_wrong(self):
+        answer = '原文写道：“历史记录用于建立对照样本”[E2]。'
+        self.assertTrue(grounding_issues(answer, self.evidence))
+        self.assertFalse(grounding_issues(answer.replace('E2', 'E1'), self.evidence))
+
+    def test_each_named_source_needs_its_own_reference(self):
+        answer = 'CN123456789A指出使用历史记录[E2]。CN987654321B报告了实验台样本[E1]。'
+        self.assertTrue(grounding_issues(answer, self.evidence))
+        correct = answer.replace('E2', 'TEMP').replace('E1', 'E2').replace('TEMP', 'E1')
+        self.assertFalse(grounding_issues(correct, self.evidence))
+
+    def test_comparison_needs_predicates_and_not_only_variable_names(self):
+        row = {'citation':'E2', 'content':'卡滞：在第一时间阈值内，力矩信号达到一力矩阈值且阀位传感器动作参数为零。'}
+        question = '泄漏初判和卡滞判断分别依据什么？'
+        self.assertTrue(grounding_issues('卡滞判断依据力矩、阀位和时间阈值[E2]。', [row], question))
+        self.assertFalse(grounding_issues('时间阈值内，卡滞判断要求力矩信号达到阈值，阀位传感器动作参数为零[E2]。', [row], question))
+
+    def test_uncited_causal_tail_vs_evidence_gap(self):
+        self.assertTrue(grounding_issues('实验台用于采集样本[E2]。因此误差消失。', self.evidence))
+        self.assertFalse(grounding_issues('实验台用于采集样本[E2]。无法确定误差的根因。', self.evidence))
+
+    def test_section_number_does_not_terminate_direct_variable_sentence(self):
+        row = {'citation':'E1','content':'The indirect variable cannot accurately predict the outcome. '
+               'The direct variables proposed in Section 2.2 are not suitable for prediction.'}
+        self.assertFalse(grounding_issues('直接变量不适合用于预测[E1]。', [row], '直接变量适合用于预测吗？'))
+        row['content'] = 'The indirect variable cannot accurately predict the outcome. Direct variables can assist.'
+        self.assertTrue(grounding_issues('直接变量不适合用于预测[E1]。', [row], '直接变量适合用于预测吗？'))
+
+    def test_repaired_comparison_can_retain_original_condition(self):
+        from rag_system.services.literal_answers import restore_comparison_criterion
+        row = {'citation': 'E2', 'version': 'CN987654321B',
+               'content': '卡滞判断要求时间阈值内，力矩信号达到力矩阈值且阀位动作参数为零。'}
+        question = 'CN123456789A和CN987654321B的卡滞判断依据分别是什么？'
+        answer = 'CN123456789A使用时间记录[E1]。\nCN987654321B的卡滞判断依据力矩、阀位、时间阈值[E2]。'
+        restored = restore_comparison_criterion(answer, [row], question)
+        self.assertIn('“' + row['content'] + '”[E2]', restored)
+        self.assertEqual(answer.splitlines()[0], restored.splitlines()[0])
+        self.assertEqual(restore_comparison_criterion(answer, [{**row, 'version': 'CN123456789A'}], question), answer)
 
 
 class CrossLanguageTests(RagTestCase):

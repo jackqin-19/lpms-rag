@@ -91,4 +91,12 @@ def translation_terms(question,evidence):
         text=item['content']
         if re.search(r'\bdecay(?:s|ed|ing)?\b',text,re.I) and re.search(r'radioactiv|nuclid|isotop|N-16',text,re.I):
             result[item['citation']]={'radioactive decay':'衰变（核素自身的过程）；不与信号衰减混用'}
+        if '低功率' in question:
+            for original, term in (
+                    ('lower levels of N-16 are available to trigger detector response', '可触发探测器响应的N-16水平较低'),
+                    ('not considered reliable at low power', '低功率下认为该监测不可靠')):
+                if original in text:
+                    result.setdefault(item['citation'], {})[original] = term
+        if '直接变量' in question and 'not suitable for direct fault diagnosis or fault prediction' in text:
+            result.setdefault(item['citation'], {})['not suitable for direct fault diagnosis or fault prediction'] = '不适合直接用于故障诊断或故障预测'
     return result

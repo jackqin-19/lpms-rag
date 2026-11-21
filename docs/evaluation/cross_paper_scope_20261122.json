@@ -1,0 +1,28 @@
+{
+  "id": "cross-paper-scope-nov22",
+  "purpose": "两篇论文同题对照，形成于功能修正之后、首次运行之前。逐项阅读设备、数据来源、数量及引用。",
+  "sources": {
+    "10.12677/met.2026.153039": "4a06397fe0ce2fe21a99e1e470da18ddf8c0041fb2374c998c306daa3a8d92b5",
+    "10.3390/s25051589": "bacc6e2da649df366e65f31b082114d6218db412653497fcb86cab52709d92e2"
+  },
+  "cases": [
+    {
+      "id": "CP1", "group": "cross_paper_scope",
+      "question": "10.12677/met.2026.153039 的主泵监测数据来自哪里？10.3390/s25051589 的循环水泵轴承故障是在什么平台模拟的？请按论文分别回答。",
+      "required_evidence": [
+        {"source": "10.12677/met.2026.153039", "parents": ["H-data"]},
+        {"source": "10.3390/s25051589", "parents": ["jats:sec3-sensors-25-01589:p1"]}
+      ],
+      "answer_markers": [["核电厂","核电站"], ["历史"], ["缩比","缩小","缩尺","scaled-down"]]
+    },
+    {
+      "id": "CP2", "group": "cross_paper_measurement",
+      "question": "10.12677/met.2026.153039 的620MT测量什么？10.3390/s25051589 的声学试验用了几个自由场麦克风？各给一条依据。",
+      "required_evidence": [
+        {"source": "10.12677/met.2026.153039", "parents": ["H-table1"]},
+        {"source": "10.3390/s25051589", "parents": ["jats:sec3dot2dot2-sensors-25-01589:p1"]}
+      ],
+      "answer_markers": [["空冷器出口温度"], ["两个","两只","两台","2个","2 个","两支","两部","two"]]
+    }
+  ]
+}

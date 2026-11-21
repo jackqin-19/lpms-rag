@@ -1,5 +1,5 @@
 import React from "react";
-import AnswerMarkdown from "./AnswerMarkdown";
+import EvidenceText from "./EvidenceText";
 import SourcePageLinks from "./SourcePageLinks";
 
 export default function RawEvidenceCards({ evidence, openDetail, inspect }) {
@@ -20,7 +20,7 @@ export default function RawEvidenceCards({ evidence, openDetail, inspect }) {
             </button>
           </div>
           <div className="raw-evidence-location">{item.location}</div>
-          <AnswerMarkdown text={item.content} />
+          <EvidenceText item={item} markdown />
           {item.unit_metadata?.context_included && (
             <p className="raw-evidence-context">
               已包含关联原文上下文，出处分别保留。

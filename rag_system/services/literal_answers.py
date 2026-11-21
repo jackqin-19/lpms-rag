@@ -45,3 +45,31 @@ def restore_optional_enumeration(answer, evidence, question):
     if re.sub(r'[\s，,。；;：:、]','',remainder):return answer
     quoted=sentence.rstrip('。')+'['+citation+']。'
     return answer if literal(answer)==literal(quoted) else '原文列举：'+quoted
+
+
+def restore_comparison_criterion(answer, evidence, question):
+    """Keep a supported comparison usable when its short, named criterion lost a predicate."""
+    from rag_system.retrieval.scope import document_ids
+    from rag_system.services.grounding import STICKING_CRITERION_ISSUE, grounding_issues
+
+    named = set(document_ids(question))
+    if len(named) < 2 or not re.search(r'判断|判定|依据|条件', question):
+        return answer
+    by_ref = {item['citation']: item for item in evidence}
+    lines = answer.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        refs = re.findall(r'\[(E\d+)\]', line)
+        if len(refs) != 1 or refs[0] not in by_ref:
+            continue
+        item = by_ref[refs[0]]
+        codes = document_ids(line)
+        source = item['content'].strip()
+        if (len(codes) != 1 or codes[0] not in named or codes != document_ids(item.get('version', ''))
+                or len(source) > 270 or '\n' in source or re.search(r'[。！？].+\[E', line)
+                or any(item.get('unit_metadata', {}).get(k) for k in ('source_incomplete', 'clause_incomplete'))):
+            continue
+        problems = grounding_issues(line, [item], question)
+        if problems == [STICKING_CRITERION_ISSUE]:
+            ending = line[len(line.rstrip('\r\n')):]
+            lines[i] = f'{codes[0]} 原文写道：“{source}”[{refs[0]}]。{ending}'
+    return ''.join(lines)

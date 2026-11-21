@@ -11,6 +11,7 @@ from rag_system.models.reading_focus import reading_focus, reading_structure, st
 from rag_system.models.validation_scope import validation_scope, validation_scope_issues
 from rag_system.services.grounding import grounding_issues, normalize_quantified_list, strip_unprovided_expansions, normalize_citations
 from rag_system.services.reference_review import claim_spans, alignment_hints
+from rag_system.services.literal_answers import restore_comparison_criterion
 from rag_system.services.answer_parts import compact_repeated_claims, recover_independent_blocks
 
 REFUSAL='资料不足：现有证据未包含该问题的答案，无法据此给出工程结论。'
@@ -295,6 +296,11 @@ class OpenAIChatClient:
                 and re.search(r'\b[A-Za-z][A-Za-z-]*\b(?:[ \t,;:().0-9]+\b[A-Za-z][A-Za-z-]*\b){11,}',answer)):
             raise AnswerValidationError('请用完整中文说明原文判断、限制和允许用途；英文仅保留必要术语，不把长段英文拼接到中文句子中')
         cited=normalize_citations(answer)
+        if repair_note:
+            restored = restore_comparison_criterion(cited, evidence, question)
+            if restored != cited:
+                response.setdefault('usage', {})['comparison_used_original_wording'] = True
+                cited = restored
         answer = normalize_quantified_list(cited,evidence,question)
         if answer!=cited:response.setdefault('usage',{})['optional_list_normalized']=True
         normalized = strip_unprovided_expansions(answer,evidence)

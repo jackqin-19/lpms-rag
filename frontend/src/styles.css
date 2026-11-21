@@ -3426,3 +3426,17 @@ svg {
     font-size: 11px;
   }
 }
+.citation-comparison {
+  margin-block: 10px;
+  padding: 8px 12px;
+  border-inline-start: 2px solid #438477;
+  background: #eff6f3;
+  color: #254941;
+}
+.citation-comparison summary { cursor: pointer; font-weight: 600; }
+.citation-comparison p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.evidence-table { overflow-x: auto; max-width: 100%; margin-block: 12px; }
+.evidence-table table { border-collapse: collapse; width: 100%; font-size: 13px; color: #34515e; }
+.evidence-table caption { text-align: left; font-weight: 600; padding-block: 0 8px; }
+.evidence-table th, .evidence-table td { text-align: left; padding: 5px 7px; border-bottom: 1px solid #e2eae7; }
+.evidence-table th { color: #34594f; background: #f0f5f2; white-space: nowrap; }

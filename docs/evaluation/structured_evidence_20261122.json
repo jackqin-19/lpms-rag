@@ -1,0 +1,163 @@
+{
+  "id": "structured-evidence-nov22",
+  "purpose": "新图表、公式与旋转机械试验台，发布前固定。开发核对。",
+  "sources": {
+    "10.12677/met.2026.153039": "4a06397fe0ce2fe21a99e1e470da18ddf8c0041fb2374c998c306daa3a8d92b5",
+    "10.3390/s25051589": "bacc6e2da649df366e65f31b082114d6218db412653497fcb86cab52709d92e2"
+  },
+  "cases": [
+    {
+      "id": "T1",
+      "group": "source_transcription",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039 表1的620MT和621MT各代表什么变量？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-table1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "出口"
+        ],
+        [
+          "入口"
+        ],
+        [
+          "空冷器"
+        ]
+      ],
+      "manual_review": "复查数据源、范围、图表或式号及直接引用。"
+    },
+    {
+      "id": "T2",
+      "group": "source_transcription",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039 表2中标注的异常区间有多少个样本，采样周期是多少？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-table2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "279"
+        ],
+        [
+          "1 min",
+          "1分钟",
+          "1 分钟"
+        ]
+      ],
+      "manual_review": "复查数据源、范围、图表或式号及直接引用。"
+    },
+    {
+      "id": "FIG",
+      "group": "source_transcription",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039 图1中异常检测超过阈值的箭头指向哪个节点，随后返回什么？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-fig1-branch"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "报警"
+        ],
+        [
+          "返回报警信息"
+        ]
+      ],
+      "manual_review": "复查数据源、范围、图表或式号及直接引用。"
+    },
+    {
+      "id": "EQ",
+      "group": "source_transcription",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039 式(5)怎样定义异常检测阶段的样本重构残差？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-eq5"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "平方",
+          "²",
+          "^2"
+        ]
+      ],
+      "manual_review": "复查数据源、范围、图表或式号及直接引用。"
+    },
+    {
+      "id": "BENCH",
+      "group": "source_transcription",
+      "source": "10.3390/s25051589",
+      "question": "10.3390/s25051589 What kind of test bench was used to simulate rolling-bearing faults, and which three faults were simulated?",
+      "required_evidence": [
+        {
+          "source": "10.3390/s25051589",
+          "parents": [
+            "jats:sec3-sensors-25-01589:p1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "scaled-down"
+        ],
+        [
+          "inner"
+        ],
+        [
+          "outer"
+        ],
+        [
+          "pitting"
+        ]
+      ],
+      "manual_review": "复查数据源、范围、图表或式号及直接引用。"
+    },
+    {
+      "id": "MIC",
+      "group": "source_transcription",
+      "source": "10.3390/s25051589",
+      "question": "10.3390/s25051589 How many free field microphones were used and on which axes?",
+      "required_evidence": [
+        {
+          "source": "10.3390/s25051589",
+          "parents": [
+            "jats:sec3dot2dot2-sensors-25-01589:p1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "two",
+          "Two",
+          "2"
+        ],
+        [
+          "X"
+        ],
+        [
+          "Y"
+        ]
+      ],
+      "manual_review": "复查数据源、范围、图表或式号及直接引用。"
+    }
+  ]
+}

@@ -213,3 +213,5 @@ GET /api/document/{id}/page/{page}返回原页PNG；非法页400、原件缺失4
 ## 2026-11-22后续
 
 模型普通文本输入的证据内部可含validation_scope逐字范围句；字段名不是引用，不要求模型工具调用。HTTP请求/响应、配置与数据库表不变；仅在明确数据来源且引用原文明示工业设备时检查工业范围漏项，失败沿用原有修复/回退。自研回答模型不需要重建现有embedding向量。 详见[本轮记录](CURATED_EXPANSION_20261122.md)。
+
+无需数据库迁移。已生成回答的stats.usage可含comparison_used_original_wording，表示修复后有一行采用同一引用的短原段。PDF图表及公式转录保留原件页，表形展示仅处理列数一致的表格单元。见[逐条证据对照与审校](EVIDENCE_REVIEW_20261122.md)。
