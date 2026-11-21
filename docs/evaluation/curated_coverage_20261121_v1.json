@@ -1,0 +1,243 @@
+{
+  "id": "curated-coverage-20261121-v1",
+  "purpose": "3份新增/扩充文献的8题，首次入库和运行前固定；后续用于调优即为开发集，不是独立专业保留集。",
+  "sources": {
+    "10.16183/j.cnki.jsjtu.2021.502": "5ccf6ad7fd2b45b0b8fc0698a24f89b7565d2d25982d7a30c3f04f6cf8e6e90b",
+    "10.3390/ma15030757": "584a682432f3720ca1a25997ec29ac0729a3bace219524c96ed92277ff45869f",
+    "10.12677/met.2026.153039": "4a06397fe0ce2fe21a99e1e470da18ddf8c0041fb2374c998c306daa3a8d92b5"
+  },
+  "cases": [
+    {
+      "id": "CY01",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039使用哪三种算法进行联合异常评分？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-method",
+            "H-framework"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "IF",
+          "孤立森林"
+        ],
+        [
+          "LOF",
+          "局部离群因子"
+        ],
+        [
+          "DBSCAN"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY02",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039的实验数据来自哪里，包含多少个什么类型的主泵测点？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-data"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "历史"
+        ],
+        [
+          "18"
+        ],
+        [
+          "温度"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY03",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.12677/met.2026.153039",
+      "question": "10.12677/met.2026.153039的训练集、测试集和已知异常点各有多少？采样周期是多少？",
+      "required_evidence": [
+        {
+          "source": "10.12677/met.2026.153039",
+          "parents": [
+            "H-split"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "30,000",
+          "30000",
+          "30 000"
+        ],
+        [
+          "4000",
+          "4,000"
+        ],
+        [
+          "279"
+        ],
+        [
+          "1 min",
+          "1分钟",
+          "1 分钟",
+          "1 min"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY04",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.16183/j.cnki.jsjtu.2021.502",
+      "question": "依据10.16183/j.cnki.jsjtu.2021.502，未通过现有传感器获取的设备状态数据，还可以借助哪些采集方式？",
+      "required_evidence": [
+        {
+          "source": "10.16183/j.cnki.jsjtu.2021.502",
+          "parents": [
+            "C52"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "振动"
+        ],
+        [
+          "热成像"
+        ],
+        [
+          "巡检"
+        ],
+        [
+          "无线"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY05",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.16183/j.cnki.jsjtu.2021.502",
+      "question": "根据10.16183/j.cnki.jsjtu.2021.502，核电厂设备状态数据库可整合哪些运行和维护记录？",
+      "required_evidence": [
+        {
+          "source": "10.16183/j.cnki.jsjtu.2021.502",
+          "parents": [
+            "C63"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "巡检"
+        ],
+        [
+          "DCS"
+        ],
+        [
+          "维修"
+        ],
+        [
+          "定期试验"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY06",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.16183/j.cnki.jsjtu.2021.502",
+      "question": "10.16183/j.cnki.jsjtu.2021.502表1列出的阀门主要故障模式有哪些？",
+      "required_evidence": [
+        {
+          "source": "10.16183/j.cnki.jsjtu.2021.502",
+          "parents": [
+            "T1-row2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "内漏"
+        ],
+        [
+          "外漏"
+        ],
+        [
+          "不能开"
+        ],
+        [
+          "不能关"
+        ],
+        [
+          "堵塞"
+        ],
+        [
+          "振动",
+          "异音",
+          "性能下降"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY07",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.3390/ma15030757",
+      "question": "What are the temperature and pressure conditions of the gate valve fault experiment in 10.3390/ma15030757?",
+      "required_evidence": [
+        {
+          "source": "10.3390/ma15030757",
+          "parents": [
+            "jats:sec3-materials-15-00757:p1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "260"
+        ],
+        [
+          "13.7"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    },
+    {
+      "id": "CY08",
+      "group": "curated_chinese_and_valve_coverage",
+      "source": "10.3390/ma15030757",
+      "question": "According to the conclusions of 10.3390/ma15030757, what does the accuracy of its fault critical point prediction depend on?",
+      "required_evidence": [
+        {
+          "source": "10.3390/ma15030757",
+          "parents": [
+            "jats:sec5-materials-15-00757:p1"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "threshold"
+        ],
+        [
+          "selection",
+          "select"
+        ]
+      ],
+      "manual_review": "首次发布/运行前冻结；来源、限制、引用与完整性另行检查，不表示专业验收。"
+    }
+  ]
+}

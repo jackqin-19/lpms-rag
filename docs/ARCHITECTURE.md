@@ -137,3 +137,8 @@
 ## 2026-11-21限定词与资料扩充后续
 
 当前新增services/literal_answers.py进行有界字面列举规范化，answer_parts.py仅精简同引文已包含的操作复述。retrieval/engine.py返回unit_metadata.parts.parent_id，供真实合并来源追溯。scripts/prepare_jats_article.py及prepare_pdf_passages.py只产生候选文件，不自动进入HTTP/启动/数据库。新论文与报告按显式新处理版、编码、发布接入；没有表迁移、模型协议或embedding配置变更。 详情见[本轮记录](QUALIFIER_AND_COVERAGE_20261121.md)。
+
+
+## 2026-11-22后续
+
+新增models/validation_scope.py，为数据来源/验证提问提供逐字范围句，并对明确工业设备来源漏项进入既有一次有界修复；不改变检索开关、原问题通路、任务路由或模型协议。新文及扩正文按明确新处理版发布；一条源单位不清楚片段停止检索，无数据库迁移。 详见[本轮记录](CURATED_EXPANSION_20261122.md)。

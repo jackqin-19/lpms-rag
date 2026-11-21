@@ -8,6 +8,7 @@ import urllib.request
 from rag_system.models.streaming import stream_completion, GenerationCancelled
 from rag_system.models.budget import estimate_tokens
 from rag_system.models.reading_focus import reading_focus, reading_structure, structure_issues, translation_terms
+from rag_system.models.validation_scope import validation_scope, validation_scope_issues
 from rag_system.services.grounding import grounding_issues, normalize_quantified_list, strip_unprovided_expansions, normalize_citations
 from rag_system.services.reference_review import claim_spans, alignment_hints
 from rag_system.services.answer_parts import compact_repeated_claims, recover_independent_blocks
@@ -229,6 +230,10 @@ class OpenAIChatClient:
                 'original_text':item['content']})
         focuses=reading_focus(question,evidence)
         structures=reading_structure(question,evidence)
+        validation_quotes=validation_scope(question,evidence)
+        if validation_quotes:
+            system += ('validation_scope为逐字原句：回答数据来源和验证问题时，保留数据对应的设备、仿真/工业/实验室范围；'
+                       '将已完成的验证与未来工作分开说明，不把工业数据写成核电现场数据。')
         terms=translation_terms(question,evidence)
         if any('steps' in value or 'example_premise' in value for value in structures.values()):
             system += ('reading_structure只标记原文层次：用分号连接steps中的全部操作，不编号，不能只答第一项或复述introduction；'
@@ -237,6 +242,7 @@ class OpenAIChatClient:
             system += ('用optional_group完整原句直接说明该组来源，不重复列举、不拆分同组可选关系；'
                        '用所在evidence的citation编号标注，字段名不是引用编号。')
         for item in source:
+            if validation_quotes.get(item['citation']):item['validation_scope']=validation_quotes[item['citation']]
             if focuses.get(item['citation']):item['focus_sentences']=focuses[item['citation']]
             if structures.get(item['citation']):item['reading_structure']=structures[item['citation']]
             if terms.get(item['citation']):item['translation_terms']=terms[item['citation']]
@@ -305,7 +311,7 @@ class OpenAIChatClient:
         valid = {e['citation'] for e in evidence}
         if re.search(r'\[(?:资料不足|缺少证据|来源不明|待核对)\]',answer):
             raise AnswerValidationError('回答使用了没有对应原文的占位引用，请用实际E编号或直接说明该子问证据不足')
-        field_refs=re.findall(r'\[(?:optional_group|steps|example_premise|introduction|reading_structure|original_text|focus_sentences)\]',answer,re.I)
+        field_refs=re.findall(r'\[(?:optional_group|steps|example_premise|introduction|reading_structure|original_text|focus_sentences|validation_scope)\]',answer,re.I)
         if any(tag not in question and not any(tag in e['content'] for e in evidence) for tag in field_refs):
             raise AnswerValidationError('回答将提示字段名误作引用，请使用该原文对应的本轮E编号',
                                        usage=response.get('usage',{}))
@@ -317,7 +323,7 @@ class OpenAIChatClient:
         if repeated:
             response.setdefault('usage', {})['answer_compaction'] = {'removed_exact_duplicates': repeated}
         issues = grounding_issues(answer,evidence,question) if answer != REFUSAL else []
-        coverage_issues=structure_issues(answer,structures) if answer != REFUSAL else []
+        coverage_issues=(structure_issues(answer,structures)+validation_scope_issues(answer,evidence,question)) if answer != REFUSAL else []
         if coverage_issues:
             # Do not recover the same incomplete step as an independent answer
             # if the single bounded repair also fails to expand the procedure.
