@@ -132,3 +132,8 @@
 `services/resource_sync.py`与显式同步CLI把冻结资源核对结果复制到新处理版本：先核对原版本/正文/片段集合，事务内创建并按明确操作发布；不改旧版，不自动合格。相同标题/正文/索引版本的向量复用，新资料另编码。`retrieval_status=withheld`停止进入检索和正文统计，原件/历史仍可查。
 
 `documents/resource_context.py`保存同版本的原文结构补充和相邻阅读线索；两者不能混为已审定指代。`retrieval/evidence_context.py`仅补入序号和正文指纹匹配的已登记同版原文，预算不足/缺失显式不完整，不递归拼整篇；连续父段组不跨越其他单元。原问题与预测边界、embedding权重、模型协议和数据库表不变。运行库、界面、实际复测及保留失败见[本轮记录](RESOURCE_CONTEXT_20261121.md)。
+
+
+## 2026-11-21限定词与资料扩充后续
+
+当前新增services/literal_answers.py进行有界字面列举规范化，answer_parts.py仅精简同引文已包含的操作复述。retrieval/engine.py返回unit_metadata.parts.parent_id，供真实合并来源追溯。scripts/prepare_jats_article.py及prepare_pdf_passages.py只产生候选文件，不自动进入HTTP/启动/数据库。新论文与报告按显式新处理版、编码、发布接入；没有表迁移、模型协议或embedding配置变更。 详情见[本轮记录](QUALIFIER_AND_COVERAGE_20261121.md)。

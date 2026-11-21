@@ -173,13 +173,15 @@ export default function SourceDrawer({
                 <p>{detail.coverage?.limits}</p>
                 {detail.coverage?.pdf_pages_total != null && (
                   <small>
-                    原PDF {detail.coverage.pdf_pages_total} 页 · 无提取文字{" "}
-                    {detail.coverage.empty_pdf_pages?.length ?? "未记录"} 页
+                    原PDF {detail.coverage.pdf_pages_total} 页
+                    {Array.isArray(detail.coverage.empty_pdf_pages) &&
+                      ` · 无提取文字 ${detail.coverage.empty_pdf_pages.length} 页`}
                   </small>
                 )}
                 {detail.coverage?.mode === "selected" && (
                   <small>
-                    原件总页数和全文覆盖率未记录，不能从片段数推算。
+                    {detail.coverage?.pdf_pages_total == null ? "原件总页数未记录；" : ""}
+                    全文覆盖率未确认，不能从片段数推算。
                   </small>
                 )}
               </div>

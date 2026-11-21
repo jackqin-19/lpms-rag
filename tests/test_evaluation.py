@@ -17,6 +17,14 @@ def evidence(clause="[0017]", incomplete=False):
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_merged_same_version_source_parts_keep_their_own_paragraph_binding(self):
+        case={'required_evidence':[{'source':'TEST2026','parents':['synthetic-p2']}]}
+        item=evidence();item['unit_metadata']={'parent_id':'synthetic-p1','parts':[{'parent_id':'synthetic-p1'},{'parent_id':'synthetic-p2'}]}
+        self.assertTrue(check_case(case,{'evidence':[item]},False)[0]['passed'])
+        for changed in ({**item,'version':'OTHER'},
+                        {**item,'unit_metadata':{**item['unit_metadata'],'clause_incomplete':True}},
+                        {**item,'unit_metadata':{'parent_id':'synthetic-p1','parts':[{'parent_id':'wrong'}]}}):
+            self.assertFalse(check_case(case,{'evidence':[changed]},False)[0]['passed'])
     def test_jats_paragraph_requires_matching_version_and_complete_source(self):
         case = {"required_evidence": [{"source": "TEST2026", "parents": ["synthetic-p1"]}]}
         item = evidence()

@@ -329,7 +329,7 @@ class RetrievalEngine:
                         unit["source_spans"].append({**span, "start": span["start"]+offset, "end": span["end"]+offset})
                     offset += len(item["content"]) + 1
             unit["parts"] = [{"id": item["id"], "location": item["location"], "pdf_page": item["_unit"].get("pdf_page"),
-                              "clause":item['_unit'].get('clause')} for item in group]
+                              "clause":item['_unit'].get('clause'),"parent_id":item['_unit'].get('parent_id')} for item in group]
             unit["pdf_pages"] = list(dict.fromkeys(page for item in group for page in
                 (item["_unit"].get("pdf_pages") or [item["_unit"].get("pdf_page")]) if page))
             if unit["pdf_pages"]:

@@ -17,13 +17,28 @@ def compact_repeated_claims(answer, evidence, question):
         return answer, 0
     by_id = {e['citation']: e.get('doc_id') for e in evidence}
     seen, deleted, cursor = set(), [], 0
+    previous_claims=[]
+    originals={e['citation']:e['content'] for e in evidence}
+    def literal(text):return re.sub(r'\s+|所述|上述','',text)
     for match in re.finditer(r'\[E\d+\](?:[ \t]*\[E\d+\])*', answer):
-        key = text_key(answer[cursor:match.start()].strip(' \t\r\n。.;；'))
-        sources = {by_id.get(ref) for ref in re.findall(r'E\d+', match.group())}
+        wording=answer[cursor:match.start()].strip(' \t\r\n。.;；')
+        key = text_key(wording)
+        references=re.findall(r'E\d+', match.group())
+        sources = {by_id.get(ref) for ref in references}
         if len(key) >= 4 and len(sources) == 1 and None not in sources:
             identity = (key, next(iter(sources)))
-            if identity in seen:
+            # A question-label followed by an already quoted literal operation
+            # adds no new fact. Do not collapse semantic similarity or scope.
+            labelled=re.fullmatch(r'([^。；;\n]{2,60}?(?:关系|方法|步骤|操作))(?:是|为|在于)(.+)',wording)
+            contained=False
+            if labelled and len(references)==1 and literal(labelled[1]) in literal(question):
+                tail=literal(labelled[2]);lead=labelled[1]
+                if (len(tail)>=20 and not re.search(r'条件|如果|除非|仅|只|前提|例如|示例|不能|不是|并非|不代表',lead)
+                        and tail in literal(originals.get(references[0],''))):
+                    contained=any(refs==references and tail in old for old,refs in previous_claims)
+            if identity in seen or contained:
                 deleted.append((cursor, match.end()))
+            else:previous_claims.append((literal(wording),references))
             seen.add(identity)
         cursor = match.end()
     for left, right in reversed(deleted):

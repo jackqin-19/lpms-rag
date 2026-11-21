@@ -1,0 +1,191 @@
+{
+  "id": "qualifier-wording-20261121-v1",
+  "purpose": "4种同题问法及首题2次重复，首次运行前固定；属于开发稳定性检查，不是6个独立专业问题。",
+  "sources": {
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b"
+  },
+  "cases": [
+    {
+      "id": "QV1",
+      "group": "qualifier_wording_stability",
+      "derived_from": "AS04",
+      "question": "CN113447977A说明书[0033]有哪些工况信息来源？请简要列举。",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "QV2",
+      "group": "qualifier_wording_stability",
+      "derived_from": "AS04",
+      "question": "CN113447977A说明书[0033]中工况信息包括哪些内容？",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "QV3",
+      "group": "qualifier_wording_stability",
+      "derived_from": "AS04",
+      "question": "简要列出CN113447977A说明书[0033]列举的工况信息来源。",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "QV4",
+      "group": "qualifier_wording_stability",
+      "derived_from": "AS04",
+      "question": "依据CN113447977A说明书[0033]，工况信息的来源有哪些？",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "QV5",
+      "group": "qualifier_wording_stability",
+      "derived_from": "AS04",
+      "question": "CN113447977A说明书[0033]有哪些工况信息来源？请简要列举。",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。",
+      "repeat_of": "QV1"
+    },
+    {
+      "id": "QV6",
+      "group": "qualifier_wording_stability",
+      "derived_from": "AS04",
+      "question": "CN113447977A说明书[0033]有哪些工况信息来源？请简要列举。",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。",
+      "repeat_of": "QV1"
+    }
+  ]
+}

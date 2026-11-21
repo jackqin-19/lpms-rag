@@ -57,9 +57,10 @@ def evidence_groups(case):
 
 def matches_group(version, metadata, group):
     """Freeze a patent clause or a JATS paragraph, always in its source version."""
-    return version == group["source"] and (
-        metadata.get("clause") in group.get("clauses", [])
-        or metadata.get("parent_id") in group.get("parents", []))
+    locators=[metadata,*metadata.get('parts',[])]
+    return version == group["source"] and any(
+        locator.get("clause") in group.get("clauses", [])
+        or locator.get("parent_id") in group.get("parents", []) for locator in locators)
 
 
 def alias_suite(suite):

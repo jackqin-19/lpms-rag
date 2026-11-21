@@ -1,0 +1,229 @@
+{
+  "id": "coverage-expansion-20261121-v1",
+  "purpose": "新增/扩充公开论文及报告的8个开发问题，首次入库运行前固定。未证明独立专业效果，16题自研预留集未运行。",
+  "sources": {
+    "10.3897/nucet.8.94106": "0f87287a3170417b4e3fc3e5b42ef54943f35f24f6bc713d47056c2e4653abb9",
+    "10.3390/en17112647": "5db9cd38281a44ce169d0467b740c388b7bb9f67b88161893ed2cf740e4d5964",
+    "NUREG/CR-6478": "cb14029bd8deec1e8285cabb0a79d321a1c66db728cc1d537b53e5454a7b6ce7",
+    "10.3389/fenrg.2022.879198": "3200d060524e4b8a8732698fd5da9ec38e4c14469caa2a78620a576e8be161bd"
+  },
+  "cases": [
+    {
+      "id": "NX01",
+      "group": "public_coverage_expansion",
+      "source": "10.3897/nucet.8.94106",
+      "question": "10.3897/nucet.8.94106论文中的神经网络把事件分成哪些类型？",
+      "required_evidence": [
+        {
+          "source": "10.3897/nucet.8.94106",
+          "parents": [
+            "jats:SECID0E4LAC:p2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "声学",
+          "acoustic"
+        ],
+        [
+          "脉冲",
+          "impulse"
+        ],
+        [
+          "无效",
+          "无影响",
+          "no effect"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX02",
+      "group": "public_coverage_expansion",
+      "source": "10.3897/nucet.8.94106",
+      "question": "According to 10.3897/nucet.8.94106, are event classes applied only to new events or also to archived events?",
+      "required_evidence": [
+        {
+          "source": "10.3897/nucet.8.94106",
+          "parents": [
+            "jats:SECID0E4LAC:p7"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "archive",
+          "archived"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX03",
+      "group": "public_coverage_expansion",
+      "source": "10.3897/nucet.8.94106",
+      "question": "In 10.3897/nucet.8.94106, what other diagnostic system can the LPMS software interface with?",
+      "required_evidence": [
+        {
+          "source": "10.3897/nucet.8.94106",
+          "parents": [
+            "jats:SECID0E4LAC:p8"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "motor-operated valves",
+          "motor operated valves"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX04",
+      "group": "public_coverage_expansion",
+      "source": "10.3389/fenrg.2022.879198",
+      "question": "In 10.3389/fenrg.2022.879198, what outer diameter and inner diameter are listed in Table 1, and what units are used?",
+      "required_evidence": [
+        {
+          "source": "10.3389/fenrg.2022.879198",
+          "parents": [
+            "jats:T1:row1"
+          ]
+        },
+        {
+          "source": "10.3389/fenrg.2022.879198",
+          "parents": [
+            "jats:T1:row2"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "151.25"
+        ],
+        [
+          "140.25"
+        ],
+        [
+          "mm"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX05",
+      "group": "public_coverage_expansion",
+      "source": "10.3390/en17112647",
+      "question": "What is the source of the real case dataset in 10.3390/en17112647, and what NPP data validation is left for future work?",
+      "required_evidence": [
+        {
+          "source": "10.3390/en17112647",
+          "parents": [
+            "V-real"
+          ]
+        },
+        {
+          "source": "10.3390/en17112647",
+          "parents": [
+            "V-limit"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "DAMADICS"
+        ],
+        [
+          "industrial"
+        ],
+        [
+          "future",
+          "Future",
+          "operational"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX06",
+      "group": "public_coverage_expansion",
+      "source": "10.3390/en17112647",
+      "question": "According to 10.3390/en17112647, what are the main components of the proposed fault detection method?",
+      "required_evidence": [
+        {
+          "source": "10.3390/en17112647",
+          "parents": [
+            "V-components"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "PINN"
+        ],
+        [
+          "DeepSVDD"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX07",
+      "group": "public_coverage_expansion",
+      "source": "NUREG/CR-6478",
+      "question": "According to NUREG/CR-6478 Executive Summary, what is MOVLS, how was the load applied and what measurements were recorded?",
+      "required_evidence": [
+        {
+          "source": "NUREG/CR-6478",
+          "parents": [
+            "report-test-stand"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "load simulator",
+          "MOVLS"
+        ],
+        [
+          "stall"
+        ],
+        [
+          "temperature"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    },
+    {
+      "id": "NX08",
+      "group": "public_coverage_expansion",
+      "source": "NUREG/CR-6478",
+      "question": "In NUREG/CR-6478, how many motors and gearboxes were tested and what off-normal conditions were studied?",
+      "required_evidence": [
+        {
+          "source": "NUREG/CR-6478",
+          "parents": [
+            "report-abstract"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "five"
+        ],
+        [
+          "three"
+        ],
+        [
+          "temperature"
+        ],
+        [
+          "voltage"
+        ]
+      ],
+      "manual_review": "首次入库及运行前冻结；检查原文、范围和引用，自动词项不是专业语义签收。"
+    }
+  ]
+}

@@ -288,7 +288,9 @@ class OpenAIChatClient:
         if (re.search(r'[\u4e00-\u9fff]',question) and not re.search(r'英文|英语|原文|原句|逐字|翻译|quote',question,re.I)
                 and re.search(r'\b[A-Za-z][A-Za-z-]*\b(?:[ \t,;:().0-9]+\b[A-Za-z][A-Za-z-]*\b){11,}',answer)):
             raise AnswerValidationError('请用完整中文说明原文判断、限制和允许用途；英文仅保留必要术语，不把长段英文拼接到中文句子中')
-        answer = normalize_quantified_list(normalize_citations(answer),evidence)
+        cited=normalize_citations(answer)
+        answer = normalize_quantified_list(cited,evidence,question)
+        if answer!=cited:response.setdefault('usage',{})['optional_list_normalized']=True
         normalized = strip_unprovided_expansions(answer,evidence)
         if normalized != answer:
             response.setdefault('usage',{})['unprovided_expansion_removed'] = True

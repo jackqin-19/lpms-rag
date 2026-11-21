@@ -2,10 +2,25 @@ import hashlib
 import unittest
 from rag_system.retrieval.evidence_context import original_group
 from rag_system.documents.resource_context import attach_context
+from tests.helpers import RagTestCase
 
 
 def row(sequence,content,parent='p',doc='r'):
     return {'id':doc+str(sequence),'doc_id':doc,'sequence':sequence,'content':content,'_unit':{'parent_id':parent}}
+
+
+class ReturnedContextLocatorTests(RagTestCase):
+    def test_every_returned_original_part_has_its_actual_parent_locator(self):
+        content='模拟设备前提及范围。'
+        units=[{'heading':'模拟资料','content':content,'location':'模拟段甲','metadata':{'parent_id':'source-a'}},
+               {'heading':'模拟资料','content':'模拟后文列表及操作。','location':'模拟段乙','metadata':{'parent_id':'source-b',
+                'context_requirements':[{'sequences':[0],'content_sha256':hashlib.sha256(content.encode()).hexdigest()}]}}]
+        result=self.rag.repository.create_revision('simulated-locators.txt',b'SIMULATED original','模拟资料','SIMULATED','*','*',{},
+            '\n'.join(u['content'] for u in units),'prepared-units',[],units)
+        self.rag.publish(result['id'],acknowledge_warnings=True)
+        evidence,_,_=self.rag.retrieve('模拟后文列表',semantic=False)
+        combined=next(e for e in evidence if len(e['unit_metadata']['parts'])==2)
+        self.assertEqual([p['parent_id'] for p in combined['unit_metadata']['parts']],['source-a','source-b'])
 
 
 class EvidenceContextTests(unittest.TestCase):

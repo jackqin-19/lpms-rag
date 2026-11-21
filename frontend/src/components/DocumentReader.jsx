@@ -187,7 +187,7 @@ export default function DocumentReader({
                       对照PDF第{value}页
                     </Button>
                   ))}
-                  <a href={originalUrl} target="_blank" rel="noreferrer">
+                  <a href={`/api/original/${encodeURIComponent(document.id)}#page=${block.pdf_pages?.[0] || originalPage}`} target="_blank" rel="noreferrer">
                     新窗口打开原件
                   </a>
                 </div>

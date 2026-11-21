@@ -27,12 +27,15 @@ def strip_unprovided_expansions(answer, evidence):
     return re.sub(r'[^\n]+(?:\n(?!\s*\n)[^\n]+)*',paragraph,answer)
 
 
-def normalize_quantified_list(answer, evidence):
+def normalize_quantified_list(answer, evidence, question=''):
     """Move a shared qualifier above one simple same-source bullet list.
 
     This changes answer layout only, never source text or independent lists.
     Leave ambiguous/multi-source structures untouched for normal verification.
     """
+    from rag_system.services.literal_answers import restore_optional_enumeration
+    restored=restore_optional_enumeration(answer,evidence,question)
+    if restored!=answer:return restored
     lines = answer.splitlines()
     listed=[line.strip() for line in lines if line.strip()]
     if len(listed)>=2:
