@@ -4,6 +4,64 @@ import re
 CONDITIONS={'低功率':('low power',),'停堆':('trip','shutdown'),'启动':('startup','start-up')}
 LABEL=re.compile(r'(?<![A-Za-z0-9-])([A-Z]{1,4}-[0-9]{1,3})(?![A-Za-z0-9-])',re.I)
 
+def reading_structure(question, evidence):
+    """Mark narrow, explicit source structure using verbatim text only.
+
+    These are reading aids, not inferred prerequisites or a completeness test.
+    Ambiguous, truncated and cross-paragraph lists are left untouched.
+    """
+    steps_requested=bool(re.search(r'步骤|过程|\bsteps?\b|\bprocedure\b',question,re.I))
+    if re.search(r'目的|作用|优点|好处|必要性|为什么|依据|限制|局限|是否|能否|\bpurpose\b|\bwhy\b|\bbenefit\b|第[一二三四五六七八九十\d]+(?:个)?(?:子)?步|步骤[一二三四五六七八九十\d]+|\bfirst step\b|\bstep\s+\d+',question,re.I):
+        steps_requested=False
+    example_requested=bool(re.search(r'(?:示例|例子|举例).{0,8}(?:前提|条件|设置)|(?:前提|条件|设置).{0,8}(?:示例|例子)',question))
+    enumeration_requested=bool(re.search(r'列举|列出|有哪些|包括哪些|哪些.{0,12}来源',question))
+    result={}
+    for item in evidence:
+        metadata=item.get('unit_metadata',{})
+        if metadata.get('clause_incomplete') or metadata.get('source_incomplete'):continue
+        text=item['content'];structure={}
+        markers=list(re.finditer(r'包括[：:]',text))
+        if steps_requested and len(markers)==1:
+            tail=text[markers[0].end():]
+            children=[line.strip() for line in tail.splitlines() if line.strip()]
+            if (text[:markers[0].start()].strip() and tail.lstrip(' \t\r').startswith('\n') and 2<=len(children)<=8
+                    and sum(map(len,children))<=1200 and children[-1].endswith('。')
+                    and not any(re.search(r'[：:]',line) for line in children)):
+                structure['steps']=children
+                structure['introduction']=text[:markers[0].start()].splitlines()[-1].strip()
+        if example_requested:
+            premises=[line.strip() for line in text.splitlines()
+                      if re.match(r'\s*在(?:一个|本|该)示例中[，,]',line)
+                      and line.strip().endswith(('。','；',';'))]
+            if len(premises)==1 and len(premises[0])<=600:
+                structure['example_premise']=premises[0]
+        if enumeration_requested or 'example_premise' in structure:
+            options=[line.strip() for line in text.splitlines()
+                     if '包括' in line and '中的至少一项' in line]
+            if len(options)==1 and len(options[0])<=600:
+                structure['optional_group']=options[0]
+        if structure:result[item['citation']]=structure
+    return result
+
+def structure_issues(answer, structures):
+    """Flag only a literal introduction/single-step echo of a multi-step list.
+
+    Not a semantic coverage scorer: paraphrases and partial overlap alone do
+    not cause rejection. No source text or answer is automatically completed.
+    """
+    def literal(text):
+        text=re.sub(r'\[E\d+\]','',text)
+        return re.sub(r'[\s，,。;；：:、]','',text)
+    current=literal(answer)
+    if len(current)<12:return []
+    cited=set(re.findall(r'\[(E\d+)\]',answer))
+    for citation,structure in structures.items():
+        if cited!={citation} or 'steps' not in structure:continue
+        possibilities=[structure['introduction'],*structure['steps']]
+        if any(current in literal(text) for text in possibilities):
+            return ['现有回答仅重复步骤引导句或单个原文子步骤，请逐项说明原文中的全部操作，不新增操作']
+    return []
+
 def reading_focus(question,evidence):
     if not evidence:return {}
     anchors=[m.group().casefold() for m in LABEL.finditer(question)]

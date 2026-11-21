@@ -1,0 +1,118 @@
+{
+  "id": "answer-structure-variants-20261121-v1",
+  "purpose": "原RC01/RC02/RC03的4种问法，实施修正后拟定且首次运行前固定；AS04不要求示例前提，检查普通简答通路；运行后为开发集，不作专业准确率。",
+  "sources": {
+    "CN115410729A": "9001728765d38acc852d4a83674a994e1898a5d29874cfb1dd6222258a0f018b",
+    "CN113447977A": "f5072946d1e9871bc0d03e1c3cb520c465176cb3a500734a9d3fc47bff81440b"
+  },
+  "cases": [
+    {
+      "id": "AS01",
+      "group": "answer_structure_development_variants",
+      "derived_from": "RC01",
+      "question": "CN115410729A说明书[0016]的信号处理过程包括哪些操作？请按原文顺序说明。",
+      "source": "CN115410729A",
+      "required_evidence": [
+        {
+          "source": "CN115410729A",
+          "clauses": [
+            "[0016]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "模拟电压"
+        ],
+        [
+          "数字信号"
+        ],
+        [
+          "傅里叶"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "AS02",
+      "group": "answer_structure_development_variants",
+      "derived_from": "RC02",
+      "question": "CN115410729A说明书[0021]形成特征提取信号要做哪些具体步骤？请说明特征量与不同状态信号的关系。",
+      "source": "CN115410729A",
+      "required_evidence": [
+        {
+          "source": "CN115410729A",
+          "clauses": [
+            "[0021]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "状态"
+        ],
+        [
+          "对应"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "AS03",
+      "group": "answer_structure_development_variants",
+      "derived_from": "RC03",
+      "question": "CN113447977A说明书[0033]的信息来源基于怎样的示例设置？请说明示例前提和各来源的可选关系。",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "一回路"
+        ],
+        [
+          "压力容器"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    },
+    {
+      "id": "AS04",
+      "group": "answer_structure_development_variants",
+      "derived_from": "RC03",
+      "question": "CN113447977A说明书[0033]有哪些工况信息来源？请简要列举。",
+      "source": "CN113447977A",
+      "required_evidence": [
+        {
+          "source": "CN113447977A",
+          "clauses": [
+            "[0033]"
+          ]
+        }
+      ],
+      "answer_markers": [
+        [
+          "压力"
+        ],
+        [
+          "中子"
+        ],
+        [
+          "运动"
+        ],
+        [
+          "至少一项"
+        ]
+      ],
+      "manual_review": "开发变体，实施修正后拟定、首次运行前固定；逐条检查步骤、示例边界、可选关系及引用，不是独立专业评测。"
+    }
+  ]
+}

@@ -118,6 +118,8 @@ source_kind枚举：project_document、standard、research、case_report、publi
 
 ## 自研模型
 
+2026-11-21增量：部分知识回答的文本输入可含reading_structure（逐字steps/introduction、example_premise/optional_group），只是本轮原文阅读提示；不增加HTTP请求字段、模型工具调用、JSON输出或新接口要求。没有数据库或索引迁移。适配器会检查提示字段被误写为引用的情况，但不证明逐结论支持；自研模型仍需复测。结果及保留回退见[本轮记录](ANSWER_STRUCTURE_20261121.md)。
+
 资料处理和检索不引用具体回答模型权重。模型适配器位于`rag_system/models/client.py`，当前分别实现Ollama embedding与OpenAI兼容文本回答。
 
 若自研文本服务兼容`POST /v1/chat/completions`，在config.json修改llm的base_url、model、context_window、request_timeout及必要extra_body；鉴权只填写api_key_env环境变量名，不写入密钥。同步接口使用非流式messages，流式会话使用标准SSE delta并检查finish_reason；不支持流式可配置llm.streaming:false。不同tokenizer与服务端截断行为需联调验证。
