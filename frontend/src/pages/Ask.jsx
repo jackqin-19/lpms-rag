@@ -15,6 +15,9 @@ import {
 import Icon from "../components/Icon";
 import AnswerMarkdown from "../components/AnswerMarkdown";
 import SourcePageLinks from "../components/SourcePageLinks";
+import RawEvidenceCards from "../components/RawEvidenceCards";
+import PanelResizeHandle from "../components/PanelResizeHandle";
+import useMediaQuery from "../lib/useMediaQuery";
 import { domains } from "../lib/catalog";
 
 const phases = {
@@ -31,6 +34,9 @@ export default function Ask({ chat, status, openDetail }) {
   const [search, setSearch] = useState("");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [conversationsOpen, setConversationsOpen] = useState(false);
+  const [sourceWidth, setSourceWidth] = useState(380);
+  const desktopSources = useMediaQuery("(min-width: 1101px)");
+  const desktopHistory = useMediaQuery("(min-width: 1400px)");
   const [backgroundOpen, setBackgroundOpen] = useState(false);
   const [background, setBackground] = useState({});
   const [facts, setFacts] = useState("");
@@ -39,6 +45,12 @@ export default function Ask({ chat, status, openDetail }) {
   const selected = chat.selected;
   const evidence = selected?.result?.evidence || selected?.draftEvidence || [];
   const isGeneral = selected ? selected.use_knowledge === false : !useKnowledge;
+  useEffect(() => {
+    if (!desktopHistory) setConversationsOpen(false);
+  }, [desktopHistory]);
+  useEffect(() => {
+    if (!desktopSources) setSourcesOpen(false);
+  }, [desktopSources]);
   useEffect(() => {
     if (!scroll.current) return;
     if (!chat.turns.length) scroll.current.scrollTop = 0;
@@ -54,13 +66,17 @@ export default function Ask({ chat, status, openDetail }) {
     nearBottom.current = true;
   }, [chat.current?.id]);
   useEffect(() => {
-    if (chat.citation)
+    if (chat.citation && sourcesOpen)
       document
         .getElementById(
-          (sourcesOpen ? "drawer-source-" : "source-") + chat.citation,
+          (desktopSources ? "source-" : "drawer-source-") + chat.citation,
         )
         ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [chat.citation, selected?.id, sourcesOpen]);
+  }, [chat.citation, selected?.id, sourcesOpen, desktopSources]);
+  const inspectSources = (turnId, citation) => {
+    chat.select(turnId, citation);
+    setSourcesOpen(true);
+  };
   const send = async (q = question, options = {}) => {
     let signal = {};
     try {
@@ -140,23 +156,41 @@ export default function Ask({ chat, status, openDetail }) {
   };
   const sourcePanel = (prefix = "") => (
     <>
-      <div className="source-panel-head">
-        <div>
-          <Icon name="book" size={17} />
-          <strong>引用与原文</strong>
-          <span className="count-badge">{evidence.length}</span>
+      {!prefix && (
+        <div className="source-panel-head">
+          <div>
+            <Icon name="book" size={17} />
+            <strong>引用与原文</strong>
+            <span className="count-badge">{evidence.length}</span>
+            <button
+              className="panel-close"
+              aria-label="收起引用与原文"
+              onClick={() => setSourcesOpen(false)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+          <span>{selected ? "所选回答" : "当前对话"}</span>
         </div>
-        <span>{selected ? "所选回答" : "当前对话"}</span>
-      </div>
+      )}
+      {prefix && (
+        <p className="drawer-source-count">
+          {evidence.length} 段引用 · 所选回答
+        </p>
+      )}
       {selected?.result?.mode === "原文摘录" && (
         <div className="evidence-note warning">
-          {selected?.generate === false ? "本次仅检索原文，未调用回答模型。" : "本次保留原文摘录，请直接核对资料。"}
+          {selected?.generate === false
+            ? "本次仅检索原文，未调用回答模型。"
+            : "本次保留原文摘录，请直接核对资料。"}
         </div>
       )}
       {evidence.length ? (
         <div className="source-scroll">
           <div className="evidence-note">
-            公开参考资料 · 工程适用性需结合实际条件核对
+            {selected?.generate === false
+              ? "原文已在对话中展示，此处核对来源与版本。"
+              : "公开参考资料 · 工程适用性需结合实际条件核对"}
           </div>
           {evidence.map((e) => (
             <article
@@ -179,9 +213,17 @@ export default function Ask({ chat, status, openDetail }) {
                 <Icon name="arrow" size={14} />
               </button>
               <div className="source-location">{e.location}</div>
-              <p>{e.content}</p>
-              {e.unit_metadata?.context_included && <div className="source-location">已合并必要原文上下文，出处分别保留</div>}
-              <SourcePageLinks evidence={e} />
+              {selected?.generate !== false && (
+                <>
+                  <p>{e.content}</p>
+                  {e.unit_metadata?.context_included && (
+                    <div className="source-location">
+                      已合并必要原文上下文，出处分别保留
+                    </div>
+                  )}
+                  <SourcePageLinks evidence={e} />
+                </>
+              )}
               <div className="source-actions">
                 <button onClick={() => openDetail(e.doc_id)}>查看资料</button>
                 <a
@@ -356,8 +398,14 @@ export default function Ask({ chat, status, openDetail }) {
     </aside>
   );
   return (
-    <div className="chat-workspace">
-      {conversationRail}
+    <div
+      className="chat-workspace reading-workspace"
+      style={{
+        gridTemplateColumns: `${desktopHistory && conversationsOpen ? "220px " : ""}minmax(0, 1fr)${desktopSources && sourcesOpen ? " min(46%, var(--evidence-width))" : ""}`,
+        "--evidence-width": `${sourceWidth}px`,
+      }}
+    >
+      {desktopHistory && conversationsOpen && conversationRail}
       <section className="conversation-main">
         <div className="conversation-header">
           <div>
@@ -368,11 +416,26 @@ export default function Ask({ chat, status, openDetail }) {
             </span>
           </div>
           <div className="button-row">
+            <Tooltip title="新建对话">
+              <Button
+                type="text"
+                aria-label="新建对话"
+                disabled={!chat.ready || chat.sending}
+                icon={<Icon name="plus" size={17} />}
+                onClick={() => {
+                  chat.fresh();
+                  setQuestion("");
+                  setSourcesOpen(false);
+                }}
+              />
+            </Tooltip>
             <Button
               className="history-toggle"
-              onClick={() => setConversationsOpen(true)}
+              aria-pressed={conversationsOpen}
+              onClick={() => setConversationsOpen(!conversationsOpen)}
+              icon={<Icon name="chat" size={15} />}
             >
-              对话
+              对话记录
             </Button>
             <Tooltip title="导出对话与引用">
               <Button
@@ -385,10 +448,12 @@ export default function Ask({ chat, status, openDetail }) {
             </Tooltip>
             <Button
               className="sources-toggle"
-              onClick={() => setSourcesOpen(true)}
+              aria-pressed={sourcesOpen}
+              disabled={isGeneral}
+              onClick={() => setSourcesOpen(!sourcesOpen)}
               icon={<Icon name="book" size={15} />}
             >
-              引用 {evidence.length}
+              引用与原文 {evidence.length}
             </Button>
           </div>
         </div>
@@ -487,12 +552,22 @@ export default function Ask({ chat, status, openDetail }) {
                           : "未查知识库"}
                       </span>
                     </div>
-                    {t.status === "completed" && t.generate !== false && t.result?.mode === "原文摘录" && (
-                      <div className="turn-notice">
-                        本轮保留检索原文，尚未形成完整回答。可点击引用核对，或分别提出子问题。
-                      </div>
-                    )}
-                    {t.answer ? (
+                    {t.status === "completed" &&
+                      t.generate !== false &&
+                      t.result?.mode === "原文摘录" && (
+                        <div className="turn-notice">
+                          本轮保留检索原文，尚未形成完整回答。可点击引用核对，或分别提出子问题。
+                        </div>
+                      )}
+                    {t.generate === false &&
+                    t.status === "completed" &&
+                    t.result?.evidence?.length ? (
+                      <RawEvidenceCards
+                        evidence={t.result.evidence}
+                        openDetail={openDetail}
+                        inspect={(ref) => inspectSources(t.id, ref)}
+                      />
+                    ) : t.answer ? (
                       <AnswerMarkdown
                         text={t.answer}
                         evidence={
@@ -501,9 +576,7 @@ export default function Ask({ chat, status, openDetail }) {
                             : []
                         }
                         onCitation={(ref) => {
-                          chat.select(t.id, ref);
-                          if (window.matchMedia("(max-width: 1100px)").matches)
-                            setSourcesOpen(true);
+                          inspectSources(t.id, ref);
                         }}
                       />
                     ) : (
@@ -555,11 +628,7 @@ export default function Ask({ chat, status, openDetail }) {
                           </Tooltip>
                           <button
                             onClick={() => {
-                              chat.select(t.id);
-                              if (
-                                window.matchMedia("(max-width: 1100px)").matches
-                              )
-                                setSourcesOpen(true);
+                              inspectSources(t.id);
                             }}
                           >
                             <Icon name="book" size={14} />
@@ -691,11 +760,21 @@ export default function Ask({ chat, status, openDetail }) {
           )}
         </div>
       </section>
-      <aside className="chat-evidence-panel">{sourcePanel()}</aside>
+      {desktopSources && sourcesOpen && (
+        <aside className="chat-evidence-panel">
+          <PanelResizeHandle
+            value={sourceWidth}
+            onChange={(value) =>
+              setSourceWidth(Math.round(Math.max(300, Math.min(520, value))))
+            }
+          />
+          {sourcePanel()}
+        </aside>
+      )}
       <Drawer
         className="mobile-sources"
         title="引用与原文"
-        open={sourcesOpen}
+        open={sourcesOpen && !desktopSources}
         onClose={() => setSourcesOpen(false)}
         width={460}
       >
@@ -704,9 +783,9 @@ export default function Ask({ chat, status, openDetail }) {
       <Drawer
         className="mobile-conversations"
         title="对话记录"
-        open={conversationsOpen}
+        open={conversationsOpen && !desktopHistory}
         onClose={() => setConversationsOpen(false)}
-        width={260}
+        width={300}
       >
         {conversationRail}
       </Drawer>

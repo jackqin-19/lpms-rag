@@ -105,8 +105,8 @@ export default function Workspace() {
   };
   const importFile = async () => {
     try {
-      const v = await uploadForm.validateFields();
       if (!files[0]) return message.warning("请先选择资料原件");
+      const v = await uploadForm.validateFields();
       setUploading(true);
       const data = new FormData();
       data.append("file", files[0]);
@@ -214,8 +214,10 @@ export default function Workspace() {
       (showHistory || ["draft", "published"].includes(d.status)) &&
       (!domain || d.metadata.domain === domain) &&
       (!libraryState || d.status === libraryState) &&
-      (!language || d.metadata.language === language ||
-        (["zh", "en"].includes(language) && d.metadata.language === "bilingual")) &&
+      (!language ||
+        d.metadata.language === language ||
+        (["zh", "en"].includes(language) &&
+          d.metadata.language === "bilingual")) &&
       (!search ||
         (d.title + " " + d.version + " " + d.filename)
           .toLowerCase()
@@ -260,7 +262,13 @@ export default function Workspace() {
             >
               <Icon name={icon} size={18} />
               <span>{label}</span>
-              {key === "library" && status && <em>{status.published}</em>}
+              {key === "library" && status && (
+                <em
+                  title={`共${status.documents}份资料，其中${status.published}份可检索`}
+                >
+                  {status.documents}
+                </em>
+              )}
               {key === "tasks" &&
                 jobs.some((j) => ["queued", "running"].includes(j.status)) && (
                   <i className="nav-dot" />
@@ -269,7 +277,7 @@ export default function Workspace() {
           ))}
         </nav>
         <div className="sidebar-scope">
-          <span className="nav-caption">专业文献范围</span>
+          <span className="nav-caption">可检索文献范围</span>
           {domains.map((d) => (
             <button
               key={d.key}
@@ -412,7 +420,6 @@ export default function Workspace() {
                 setShowHistory={setShowHistory}
                 filtered={filtered}
                 openDetail={openDetail}
-                uploadForm={uploadForm}
                 setUploadOpen={setUploadOpen}
               />
             )}

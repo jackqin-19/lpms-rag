@@ -2536,6 +2536,300 @@ svg {
   }
 }
 /* Original-page references stay compact within the evidence column. */
-.source-related-pages { margin: 12px 0; font-size: 12px; color: #64748b; }
-.source-related-pages summary { cursor: pointer; color: #207b73; padding: 4px 0; }
-.source-related-pages .source-actions { flex-wrap: wrap; row-gap: 8px; margin: 8px 0; }
+.source-related-pages {
+  margin: 12px 0;
+  font-size: 12px;
+  color: #64748b;
+}
+.source-related-pages summary {
+  cursor: pointer;
+  color: #207b73;
+  padding: 4px 0;
+}
+.source-related-pages .source-actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  margin: 8px 0;
+}
+
+/* Reading workspace: the answer owns the space; panels open on demand. */
+.reading-workspace .conversation-header {
+  gap: 20px;
+}
+.reading-workspace .conversation-header > div:first-child {
+  flex: 1;
+}
+.reading-workspace .conversation-header strong {
+  max-width: none;
+  font-size: 15px;
+}
+.reading-workspace .history-toggle.ant-btn,
+.reading-workspace .sources-toggle.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  font-size: 12px;
+}
+.reading-workspace .button-row {
+  flex-shrink: 0;
+}
+.reading-workspace .button-row .ant-btn[aria-pressed="true"] {
+  color: #236f63;
+  background: #edf5f1;
+  border-color: #cadfd5;
+}
+.reading-workspace .message-scroll {
+  margin: 0;
+  padding: 32px 36px 16px;
+}
+.reading-workspace .chat-exchange {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.reading-workspace .composer-input,
+.reading-workspace .composer-footnote {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.reading-workspace .answer-markdown {
+  font-size: 15px;
+  line-height: 1.95;
+  color: #304a5b;
+}
+.reading-workspace .chat-evidence-panel {
+  position: relative;
+}
+.reading-workspace .source-passage > p {
+  font-size: 13px;
+  color: #405c6e;
+}
+.reading-workspace .source-location,
+.reading-workspace .source-passage-label small,
+.reading-workspace .evidence-note {
+  font-size: 12px;
+  color: #617582;
+}
+.reading-workspace .source-title {
+  font-size: 14px;
+}
+.reading-workspace .source-actions a,
+.reading-workspace .source-actions button {
+  font-size: 12px;
+}
+.panel-close {
+  margin-left: auto;
+  color: #657b87;
+  padding: 4px;
+  display: inline-flex;
+}
+.panel-close:hover {
+  background: #e8efec;
+  border-radius: 4px;
+}
+.panel-resize-handle {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+.panel-resize-handle::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 44%;
+  height: 40px;
+  width: 3px;
+  border-radius: 4px;
+  background: #b4c7c1;
+}
+.panel-resize-handle:hover::after,
+.panel-resize-handle:focus-visible::after {
+  background: #28786b;
+}
+.panel-resize-handle:focus-visible {
+  outline: 2px solid #28786b;
+  outline-offset: 1px;
+}
+.mobile-conversations .conversation-rail {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+}
+.mobile-conversations .ant-drawer-body {
+  padding: 16px;
+}
+.drawer-source-count {
+  color: #5d7482;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.raw-evidence-list {
+  margin-top: 4px;
+}
+.raw-evidence-intro {
+  color: #637c88;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.raw-evidence-card {
+  border: 1px solid #e0e9e5;
+  border-radius: 8px;
+  background: #fcfefd;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+}
+.raw-evidence-heading {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 7px;
+}
+.raw-evidence-heading > button:last-child {
+  text-align: left;
+  color: #284a55;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.8;
+  padding: 0;
+}
+.raw-evidence-location {
+  color: #637c87;
+  line-height: 1.75;
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.raw-evidence-context {
+  color: #5e7b70;
+  font-size: 12px;
+  margin-top: 14px;
+}
+.raw-evidence-card .source-actions {
+  flex-wrap: wrap;
+}
+.raw-evidence-card .answer-markdown p {
+  white-space: pre-line;
+}
+.library-scope-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  padding: 20px 20px 0;
+  font-size: 13px;
+  color: #5c7481;
+}
+.library-scope-summary strong {
+  font-size: 15px;
+  color: #284958;
+  font-weight: 600;
+}
+.library-scope-summary small {
+  margin-left: auto;
+  font-size: 12px;
+  color: #677d88;
+}
+.unit-availability strong {
+  font-weight: 500;
+  font-size: 13px;
+  color: #355b59;
+  white-space: nowrap;
+}
+.unit-availability small,
+.doc-state-stack small {
+  display: block;
+  font-size: 12px;
+  color: #6c7f8c;
+  margin-top: 6px;
+  line-height: 1.6;
+}
+.unit-availability .withheld-label,
+.doc-state-stack small {
+  color: #966737;
+}
+.doc-title-cell small {
+  font-size: 12px;
+  color: #657c8a;
+}
+.doc-title-cell strong {
+  font-size: 14px;
+}
+.cell-meta small,
+.status-tag {
+  font-size: 11px;
+}
+.import-optional {
+  margin: 8px -12px 20px;
+  border-top: 1px solid #e8eeeb;
+}
+.import-dropzone .upload-glyph {
+  margin: 4px 0 10px;
+}
+.import-optional .ant-collapse-header {
+  font-weight: 500;
+  color: #306e62 !important;
+}
+@media (max-width: 1100px) {
+  .reading-workspace .message-scroll {
+    padding: 26px 24px 12px;
+  }
+  .reading-workspace .chat-evidence-panel {
+    display: none;
+  }
+  .library-scope-summary small {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 800px) {
+  .reading-workspace .conversation-header {
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    gap: 12px;
+  }
+  .reading-workspace .conversation-header > div:first-child {
+    flex-basis: 100%;
+  }
+  .reading-workspace .conversation-header .button-row {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .reading-workspace .message-scroll {
+    padding: 22px 16px 12px;
+  }
+  .reading-workspace .answer-markdown {
+    font-size: 14px;
+  }
+  .raw-evidence-card {
+    padding: 16px 14px;
+  }
+  .library-scope-summary {
+    padding: 16px 15px 0;
+    gap: 10px 16px;
+  }
+}
+@media (max-width: 600px) {
+  .reading-workspace .composer-controls {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .reading-workspace .composer-controls > .ant-btn {
+    margin-left: auto;
+  }
+  .reading-workspace
+    .conversation-header
+    .button-row
+    > .ant-btn[aria-label="导出对话"] {
+    display: none;
+  }
+  .reading-workspace .history-toggle.ant-btn,
+  .reading-workspace .sources-toggle.ant-btn {
+    font-size: 11px;
+  }
+}

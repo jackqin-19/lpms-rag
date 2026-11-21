@@ -18,13 +18,12 @@ export default function Library({
   setShowHistory,
   filtered,
   openDetail,
-  uploadForm,
   setUploadOpen,
 }) {
   const columns = [
     {
       title: "资料名称",
-      width: 420,
+      width: 385,
       key: "title",
       render: (_, d) => (
         <button className="doc-title-cell" onClick={() => openDetail(d.id)}>
@@ -60,16 +59,42 @@ export default function Library({
       ),
     },
     {
-      title: "知识单元",
+      title: "检索范围",
       dataIndex: "chunks",
-      width: 105,
-      render: (n) => <span className="number">{n}</span>,
+      width: 155,
+      render: (n, d) => (
+        <div className="unit-availability">
+          <strong>
+            {d.published
+              ? `可检索 ${Math.max(0, n - (d.withheld_chunks || 0))} 段`
+              : `${n} 个单元`}
+          </strong>
+          {d.published && d.withheld_chunks > 0 ? (
+            <small className="withheld-label">
+              暂停 {d.withheld_chunks} 段 · 共 {n} 段
+            </small>
+          ) : (
+            <small>{d.published ? "当前发布版本" : "未参与当前检索"}</small>
+          )}
+        </div>
+      ),
     },
     {
       title: "状态",
       key: "status",
       width: 110,
-      render: (_, d) => <StatusTag status={d.status} />,
+      render: (_, d) => (
+        <div className="doc-state-stack">
+          {d.published && d.chunks > 0 && d.withheld_chunks === d.chunks ? (
+            <span className="status-tag withdrawn">单元全部暂停</span>
+          ) : (
+            <StatusTag status={d.status} />
+          )}
+          {d.published &&
+            d.withheld_chunks > 0 &&
+            d.withheld_chunks < d.chunks && <small>部分单元暂停</small>}
+        </div>
+      ),
     },
     {
       title: "",
@@ -87,6 +112,15 @@ export default function Library({
   ];
   return (
     <section className="panel library-panel">
+      <div className="library-scope-summary">
+        <strong>共 {status.documents} 份资料</strong>
+        <span>
+          <i className="tiny-dot" />
+          {status.published} 份可检索
+        </span>
+        <span>{status.pending_review} 个版本待核对</span>
+        <small>数量包含草稿，检索使用已发布版本。</small>
+      </div>
       <div className="library-tabs">
         <button
           className={!domain ? "selected" : ""}
@@ -160,7 +194,7 @@ export default function Library({
             ? {
                 pageSize: 12,
                 showSizeChanger: false,
-                showTotal: (total) => `共 ${total} 份资料`,
+                showTotal: (total) => `当前筛选共 ${total} 个版本`,
               }
             : false
         }
@@ -173,7 +207,6 @@ export default function Library({
               action={
                 <Button
                   onClick={() => {
-                    uploadForm.setFieldValue("domain", domain || "loose_parts");
                     setUploadOpen(true);
                   }}
                 >

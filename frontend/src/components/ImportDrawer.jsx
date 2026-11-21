@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, Input, Select, Drawer, Form, Upload } from "antd";
+import { Button, Input, Select, Drawer, Form, Upload, Collapse } from "antd";
 import { domains, typeNames } from "../lib/catalog";
 import Icon from "./Icon";
 
@@ -28,7 +28,7 @@ export default function ImportDrawer({
       width={590}
       footer={
         <div className="drawer-footer">
-          <span>处理完成后进入待核对状态</span>
+          <span>整理完成后，在处理任务中核对并发布</span>
           <Button type="primary" loading={uploading} onClick={importFile}>
             上传并整理原文 <Icon name="arrow" size={16} />
           </Button>
@@ -36,9 +36,11 @@ export default function ImportDrawer({
       }
     >
       <p className="drawer-intro">
-        以原件建立知识条目，保留每份资料的来源和使用条件。
+        上传原件 → 后台整理 → 核对并发布。分类请按这份原件主动选择。
       </p>
       <Upload.Dragger
+        className="import-dropzone"
+        height={150}
         accept=".pdf,.docx,.txt,.md"
         maxCount={1}
         beforeUpload={(file) => {
@@ -65,10 +67,7 @@ export default function ImportDrawer({
         form={uploadForm}
         layout="vertical"
         initialValues={{
-          domain: "loose_parts",
-          language: "zh",
-          material_type: "literature",
-          access_status: "publicly_available",
+          access_status: "unconfirmed",
         }}
       >
         <Form.Item name="title" label="资料名称">
@@ -78,18 +77,20 @@ export default function ImportDrawer({
           <Form.Item
             name="domain"
             label="专业方向"
-            rules={[{ required: true }]}
+            rules={[{ required: true, message: "请选择这份资料的专业方向" }]}
           >
             <Select
+              placeholder="请选择专业方向"
               options={domains.map((d) => ({ value: d.key, label: d.label }))}
             />
           </Form.Item>
           <Form.Item
             name="language"
             label="正文语言"
-            rules={[{ required: true }]}
+            rules={[{ required: true, message: "请选择原文语言" }]}
           >
             <Select
+              placeholder="请选择正文语言"
               options={[
                 { value: "zh", label: "中文" },
                 { value: "en", label: "English" },
@@ -102,9 +103,10 @@ export default function ImportDrawer({
           <Form.Item
             name="material_type"
             label="资料类型"
-            rules={[{ required: true }]}
+            rules={[{ required: true, message: "请选择资料类型" }]}
           >
             <Select
+              placeholder="请选择资料类型"
               options={Object.entries(typeNames).map(([value, label]) => ({
                 value,
                 label,
@@ -125,42 +127,57 @@ export default function ImportDrawer({
             maxLength={2000}
           />
         </Form.Item>
-        <div className="form-two">
-          <Form.Item name="publisher" label="发布单位 / 作者">
-            <Input placeholder="按原件登记" maxLength={200} />
-          </Form.Item>
-          <Form.Item name="access_status" label="资料获取范围">
-            <Select
-              options={[
-                { value: "publicly_available", label: "公开可获取" },
-                { value: "authorized", label: "已获准使用" },
-                { value: "unconfirmed", label: "使用范围待核对" },
-              ]}
-            />
-          </Form.Item>
-        </div>
-        <div className="form-two">
-          <Form.Item name="equipment" label="原文适用设备">
-            <Input placeholder="未知可留空" />
-          </Form.Item>
-          <Form.Item name="condition" label="原文适用工况">
-            <Input placeholder="未知可留空" />
-          </Form.Item>
-        </div>
-        <Form.Item name="scope" label="适用范围与限制">
-          <TextArea
-            rows={2}
-            maxLength={1200}
-            placeholder="保留原文条件；公开研究不自动作为本项目定值或规程。"
+        <Form.Item name="access_status" label="资料获取范围">
+          <Select
+            options={[
+              { value: "publicly_available", label: "公开可获取" },
+              { value: "authorized", label: "已获准使用" },
+              { value: "unconfirmed", label: "使用范围待核对" },
+            ]}
           />
         </Form.Item>
-        <Form.Item name="usage_note" label="使用与授权说明">
-          <TextArea
-            rows={2}
-            maxLength={600}
-            placeholder="出版著作及其他全文请登记允许使用的范围。"
-          />
-        </Form.Item>
+        <Collapse
+          className="import-optional"
+          ghost
+          items={[
+            {
+              key: "additional",
+              label: "补充作者、设备和适用条件（选填）",
+              children: (
+                <>
+                  <p className="small-note">
+                    未知信息可留空，后续核对时再补充。
+                  </p>
+                  <Form.Item name="publisher" label="发布单位 / 作者">
+                    <Input placeholder="按原件登记" maxLength={200} />
+                  </Form.Item>
+                  <div className="form-two">
+                    <Form.Item name="equipment" label="原文适用设备">
+                      <Input placeholder="未知可留空" />
+                    </Form.Item>
+                    <Form.Item name="condition" label="原文适用工况">
+                      <Input placeholder="未知可留空" />
+                    </Form.Item>
+                  </div>
+                  <Form.Item name="scope" label="适用范围与限制">
+                    <TextArea
+                      rows={2}
+                      maxLength={1200}
+                      placeholder="保留原文条件；公开研究不自动作为本项目定值或规程。"
+                    />
+                  </Form.Item>
+                  <Form.Item name="usage_note" label="使用与授权说明">
+                    <TextArea
+                      rows={2}
+                      maxLength={600}
+                      placeholder="出版著作及其他全文请登记允许使用的范围。"
+                    />
+                  </Form.Item>
+                </>
+              ),
+            },
+          ]}
+        />
       </Form>
       <div className="upload-policy">
         <Icon name="shield" size={18} />
