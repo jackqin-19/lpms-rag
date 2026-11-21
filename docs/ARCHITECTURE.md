@@ -119,6 +119,8 @@
 
 ## 资源处理结果实际接入（2026-11-21后续）
 
+资料维护后续：`backend/knowledge/document_actions.py`负责最新登记→新草稿及失败ingest→关联重试，不原地替换原件/已发布资料。0005新增ProcessingTask.retry_of；向量仅在heading/content相同的情况下复制。检索在全部召回前支持精确Revision边界，空范围不放宽；前端持久会话保留该范围。`documents/comparison.py`仅比较已保存片段逐字内容和暂停状态，不判断全文或工程意义。真实页面、迁移与回归见[资料维护记录](DOCUMENT_ACTIONS_20261121.md)。
+
 资料界面后续增加coverage/readiness与按页核对：Revision新增original_filename/processing，普通上传保存块范围及空白提取页，旧统计不伪造。显式source_id绑定新版，new_source防止新增静默归组；省略仍兼容旧调用。PDF原页通过本机Poppler按需渲染，不改变正文/向量/原件；来源同步保留新字段与来源ID。迁移及验证见[处理范围记录](DOCUMENT_CLARITY_20261121.md)。
 
 后续对话管理增加独立deleted标记及回收站恢复，迁移0003后生效；不物理删除轮次。HTTP发布首次启用资料时，在同一事务中创建后台语义编码任务，补充当前发布版检查记录不重复入队。文件读取/检索片段/历史版本提供操作指引，底层资料分组和状态未改。见[本轮用法与验证](USAGE_SIMPLIFICATION_20261121.md)。

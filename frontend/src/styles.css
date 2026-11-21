@@ -2071,8 +2071,40 @@ svg {
   font-size: 12px;
   color: #5c7584;
 }
-.ant-drawer .ant-tabs-tab {
+.document-tabs {
+  min-width: 0;
+}
+.document-tab-list {
+  display: flex;
+  gap: 26px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  margin: 12px 0 20px;
+  scrollbar-width: thin;
+}
+.document-tab-list > button {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #607a82;
+  padding: 13px 0;
+  font-family: inherit;
   font-size: 13px;
+  cursor: pointer;
+}
+.document-tab-list > button[aria-selected="true"] {
+  color: #357b65;
+  border-bottom-color: #357b65;
+  font-weight: 600;
+}
+.document-tab-list > button:focus-visible {
+  outline: 2px solid #357b65;
+  outline-offset: -2px;
+}
+.document-tabs > [role="tabpanel"]:focus-visible {
+  outline: 2px solid #b2cabc;
+  outline-offset: 3px;
 }
 @keyframes pulse {
   0%,
@@ -2563,6 +2595,187 @@ svg {
 .conversation-scope-select {
   width: 100%;
   margin: 12px 0 0;
+}
+.document-question-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto 12px;
+  padding: 13px 16px;
+  background: #eef6f1;
+  border: 1px solid #d9e8df;
+  border-radius: 8px;
+}
+.document-question-scope > div {
+  min-width: 0;
+}
+.document-question-scope strong {
+  display: block;
+  color: #2b6956;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.document-question-scope span {
+  display: block;
+  color: #4d6a61;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.document-question-scope > .ant-btn {
+  flex-shrink: 0;
+}
+.task-failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.task-failure small {
+  color: #6b7e86;
+}
+.comparison-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0;
+  color: #55746a;
+  font-size: 13px;
+}
+.comparison-toolbar > .ant-select {
+  flex: 1;
+  min-width: 220px;
+}
+.comparison-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  padding: 15px 18px;
+  background: #f3f8f5;
+  border: 1px solid #e1eae4;
+  border-radius: 7px;
+  margin: 20px 0;
+}
+.comparison-summary span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #687e75;
+  font-size: 12px;
+}
+.comparison-summary b {
+  color: #2e6754;
+  font-size: 18px;
+  font-weight: 600;
+}
+.comparison-loading {
+  padding: 25px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #6c8178;
+  font-size: 12px;
+}
+.metadata-differences {
+  margin: 20px 0;
+}
+.metadata-differences > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid #e7ede8;
+  gap: 16px;
+  padding: 12px 0;
+  font-size: 12px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.metadata-differences > div strong {
+  color: #4f6b63;
+  font-weight: 500;
+}
+.before-value {
+  color: #876553;
+}
+.after-value {
+  color: #37725d;
+}
+.difference-column-labels {
+  color: #71877e;
+  font-size: 11px !important;
+}
+.comparison-row {
+  margin: 18px 0;
+}
+.comparison-row h4,
+.metadata-differences h4 {
+  font-size: 13px;
+  color: #355f51;
+  margin: 10px 0;
+}
+.comparison-texts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.comparison-texts > div {
+  border: 1px solid #e5e8df;
+  border-radius: 7px;
+  padding: 15px;
+  min-width: 0;
+}
+.comparison-texts .before-text {
+  background: #fcf8f4;
+  border-color: #eadfd3;
+}
+.comparison-texts .after-text {
+  background: #f4faf6;
+  border-color: #dce9df;
+}
+.comparison-texts > div > span {
+  display: block;
+  color: #718077;
+  font-size: 11px;
+  margin-bottom: 7px;
+}
+.comparison-texts strong {
+  display: block;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #4f695f;
+}
+.comparison-texts .ant-tag {
+  margin-top: 8px;
+}
+.comparison-texts pre {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #3b5863;
+  margin: 10px 0 0;
+}
+.comparison-texts p,
+.comparison-no-change {
+  color: #71837c;
+  font-size: 12px;
+  line-height: 1.8;
+  margin: 15px 0;
+}
+@media (max-width: 700px) {
+  .comparison-texts {
+    grid-template-columns: 1fr;
+  }
+  .metadata-differences > div {
+    grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 9px;
+  }
+  .document-question-scope {
+    flex-wrap: wrap;
+  }
 }
 .coverage-label {
   display: block;

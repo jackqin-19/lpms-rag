@@ -2,6 +2,7 @@ import useChat from "./useChat";
 import ReviewModal from "../components/ReviewModal";
 import SourceDrawer from "../components/SourceDrawer";
 import ImportDrawer from "../components/ImportDrawer";
+import MetadataEditor from "../components/MetadataEditor";
 import React, { useEffect, useRef, useState } from "react";
 import { App as AntApp } from "antd";
 import { Button, Input, Form, Spin, Alert, Tooltip } from "antd";
@@ -33,6 +34,9 @@ export default function Workspace() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadMode, setUploadMode] = useState("new");
   const [uploadTarget, setUploadTarget] = useState("");
+  const [editingDocument, setEditingDocument] = useState(null);
+  const [savingMetadata, setSavingMetadata] = useState(false);
+  const [documentIntent, setDocumentIntent] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailUnits, setDetailUnits] = useState([]);
   const [history, setHistory] = useState(null);
@@ -272,6 +276,55 @@ export default function Workspace() {
       message.error(error.message);
     }
   };
+  const saveMetadata = async (values) => {
+    try {
+      setSavingMetadata(true);
+      const result = await api(
+        `document/${editingDocument.id}/metadata`,
+        values,
+      );
+      setEditingDocument(null);
+      message.success(
+        result.unchanged
+          ? "登记信息没有变化"
+          : "已保存待检查版本，原启用版本继续使用",
+      );
+      await openDetail(result.id);
+      await load();
+    } catch (error) {
+      message.error(error.message);
+    } finally {
+      setSavingMetadata(false);
+    }
+  };
+  const retryIngest = async (task) => {
+    try {
+      const result = await api(`task/${task.id}/retry`, {});
+      message.success(
+        result.status === "completed"
+          ? "已有重试结果，可直接查看"
+          : "已使用留存原件重新排队，无需重新填写信息",
+      );
+      await load();
+    } catch (error) {
+      message.error(error.message);
+    }
+  };
+  const questionDocument = (document) => {
+    if (!chat.ready || chat.busy) {
+      message.info("请先等待或停止当前回答，再开始本文献试问");
+      return;
+    }
+    chat.fresh();
+    detailSequence.current++;
+    setDetail(null);
+    setDocumentIntent({
+      id: document.id,
+      title: document.title,
+      version: document.version,
+    });
+    navigate("ask");
+  };
   const currentDocs = docs.filter((d) =>
     ["draft", "published"].includes(d.status),
   );
@@ -461,7 +514,14 @@ export default function Workspace() {
             }
           >
             {page === "ask" && (
-              <Ask chat={chat} status={status} openDetail={openDetail} />
+              <Ask
+                chat={chat}
+                status={status}
+                openDetail={openDetail}
+                documentIntent={documentIntent}
+                consumeDocumentIntent={() => setDocumentIntent(null)}
+                documents={docs}
+              />
             )}
             {page === "overview" && status && (
               <Overview
@@ -501,6 +561,7 @@ export default function Workspace() {
                 load={load}
                 openDetail={openDetail}
                 setUploadOpen={openImport}
+                retryIngest={retryIngest}
               />
             )}
             {page === "settings" && status && <Settings status={status} />}
@@ -541,6 +602,15 @@ export default function Workspace() {
         detailSequence={detailSequence}
         onUploadVersion={uploadVersion}
         onPrepareRetrieval={prepareDocument}
+        onEditMetadata={setEditingDocument}
+        onQuestionDocument={questionDocument}
+      />
+      <MetadataEditor
+        document={editingDocument}
+        open={!!editingDocument}
+        onCancel={() => setEditingDocument(null)}
+        onSave={saveMetadata}
+        saving={savingMetadata}
       />
       <ReviewModal
         reviewOpen={reviewOpen}

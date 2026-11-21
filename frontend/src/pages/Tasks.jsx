@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Button, Input, Table } from "antd";
 import { date } from "../lib/catalog";
 import Icon from "../components/Icon";
@@ -10,7 +10,17 @@ export default function Tasks({
   load,
   openDetail,
   setUploadOpen,
+  retryIngest,
 }) {
+  const [retrying, setRetrying] = useState("");
+  const retry = async (job) => {
+    setRetrying(job.id);
+    try {
+      await retryIngest(job);
+    } finally {
+      setRetrying("");
+    }
+  };
   return (
     <>
       <div className="task-next-step">
@@ -69,6 +79,9 @@ export default function Tasks({
                           ? "读取文件文字，拆成带出处的问答片段"
                           : "准备语义检索，让系统能按含义找资料"}
                       </small>
+                      {j.retry_of && (
+                        <small>从失败任务重新整理 · 原件与登记信息沿用</small>
+                      )}
                     </span>
                   </div>
                 ),
@@ -89,7 +102,34 @@ export default function Tasks({
                 width: 260,
                 render: (_, j) =>
                   j.error ? (
-                    <span className="task-error">{j.error}</span>
+                    <div className="task-failure">
+                      <span className="task-error">{j.error}</span>
+                      {j.kind === "ingest" &&
+                        (j.latest_retry?.status === "completed" &&
+                        j.latest_retry.document_id ? (
+                          <Button
+                            size="small"
+                            type="link"
+                            onClick={() =>
+                              openDetail(j.latest_retry.document_id)
+                            }
+                          >
+                            查看重试结果
+                          </Button>
+                        ) : ["queued", "running"].includes(
+                            j.latest_retry?.status,
+                          ) ? (
+                          <small>已提交重试，正在处理</small>
+                        ) : (
+                          <Button
+                            size="small"
+                            loading={retrying === j.id}
+                            onClick={() => retry(j)}
+                          >
+                            重试整理
+                          </Button>
+                        ))}
+                    </div>
                   ) : j.status === "completed" ? (
                     j.kind === "ingest" ? (
                       <button
@@ -140,6 +180,7 @@ export default function Tasks({
       <p className="footnote">
         显示最近100条处理记录。
         文件整理完成不等于已经用于问答。先检查并启用；处理失败不会替换当前启用的版本。
+        重试沿用原件和登记信息；需要更换原文件时请重新上传。
       </p>
     </>
   );

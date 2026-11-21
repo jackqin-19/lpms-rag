@@ -15,7 +15,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
-from rag_system.contracts import AskRequest, IngestRequest, SourceMetadata, PublishRequest, WithdrawRequest, ReindexRequest
+from rag_system.contracts import AskRequest, IngestRequest, SourceMetadata, PublishRequest, WithdrawRequest, ReindexRequest, MetadataEditRequest, CompareRequest
 from rag_system.services.knowledge import count_body
 from backend.knowledge.models import ProcessingTask, Revision, Source, Unit, WorkerState
 from backend.knowledge.service import get_rag
@@ -29,8 +29,10 @@ DOMAINS = [
 ]
 
 def task_data(row):
+    retries=list(row.retries.all());latest=max(retries,key=lambda item:item.created_at) if retries else None
     return {**{key:getattr(row,key) for key in ('id','kind','label','status','result','error','attempts','created_at','started_at','finished_at','updated_at')},
-            'revision_id':row.payload.get('revision_id') or (row.result.get('id') if row.kind=='ingest' else None)}
+            'revision_id':row.payload.get('revision_id') or (row.result.get('id') if row.kind=='ingest' else None),
+            'retry_of':row.retry_of_id,'latest_retry':{'id':latest.id,'status':latest.status,'document_id':latest.result.get('id')} if latest else None}
 
 def existing_document(document_id):
     try:return get_rag().document(document_id)
@@ -79,6 +81,29 @@ def document(request, document_id):
     listed=next(row for row in rag.documents() if row['id']==document_id)
     presented=decorate_documents([listed],rag.config['embedding'].get('index_version',rag.config['embedding']['model']))[0]
     return Response({**doc,**presented,'reading_blocks':reading_blocks(doc)})
+
+@api_view(['POST'])
+def edit_document_metadata(request, document_id):
+    from backend.knowledge.document_actions import edit_metadata
+    return Response(edit_metadata(get_rag(),document_id,MetadataEditRequest.model_validate(request.data)))
+
+@api_view(['GET'])
+def compare_document(request, document_id):
+    from rag_system.documents.comparison import compare_units
+    contract=CompareRequest.model_validate(request.query_params.dict())
+    target=existing_document(document_id);base=existing_document(contract.base)
+    if target['source_id']!=base['source_id']:raise ValueError('只能比较同一份资料的不同版本')
+    def retained(revision):return list(Unit.objects.filter(revision_id=revision).order_by('sequence').values('id','content','location','metadata'))
+    summary,rows=compare_units(retained(base['id']),retained(target['id']))
+    fields=('title','version','equipment','condition','filename')
+    metadata_fields=('domain','language','material_type','source_url','publisher','scope','usage_note','access_status')
+    changed=[{'field':key,'before':base.get(key),'after':target.get(key)} for key in fields if base.get(key)!=target.get(key)]
+    changed.extend({'field':key,'before':base['metadata'].get(key,''),'after':target['metadata'].get(key,'')} for key in metadata_fields
+                   if base['metadata'].get(key,'')!=target['metadata'].get(key,''))
+    start=(contract.page-1)*contract.page_size
+    return Response({'base':{key:base[key] for key in ('id','version','filename')},'target':{key:target[key] for key in ('id','version','filename')},
+                     'summary':summary,'metadata_changes':changed,'rows':rows[start:start+contract.page_size],'total':len(rows),'page':contract.page,
+                     'page_size':contract.page_size,'scope':'仅比较已保存片段的逐字差异及登记信息，不证明PDF全文一致或工程含义等价'})
 
 @api_view(['GET'])
 def units(request, document_id):
@@ -234,9 +259,15 @@ def reindex(request):
 
 @api_view(['GET'])
 def tasks(request):
-    return Response([task_data(row) for row in ProcessingTask.objects.order_by('-created_at')[:100]])
+    return Response([task_data(row) for row in ProcessingTask.objects.prefetch_related('retries').order_by('-created_at')[:100]])
 
 @api_view(['GET'])
 def task(request, task_id):
     row=ProcessingTask.objects.filter(pk=task_id).first()
     return Response(task_data(row)) if row else Response({'detail':'任务不存在'},status=404)
+
+@api_view(['POST'])
+def retry_task(request, task_id):
+    from backend.knowledge.document_actions import retry_ingest
+    if request.data:raise ValueError('重试使用原任务信息，不接受修改原件或参数')
+    return Response(task_data(retry_ingest(task_id)),status=202)

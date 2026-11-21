@@ -69,6 +69,7 @@ class AskRequest(Contract):
 
 
 class KnowledgeFilters(Contract):
+    document_id: str = Field(default='', max_length=100)
     domain: Literal['', 'loose_parts', 'rotating', 'valves', 'other_primary', 'unassigned'] = ''
     language: Literal['', 'zh', 'en', 'bilingual', 'unknown'] = ''
 
@@ -124,3 +125,25 @@ class WithdrawRequest(Contract):
 
 class ReindexRequest(Contract):
     document_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class MetadataEditRequest(Contract):
+    title: str | None = Field(default=None, min_length=1, max_length=240)
+    version: str | None = Field(default=None, min_length=1, max_length=120)
+    equipment: str | None = Field(default=None, max_length=120)
+    condition: str | None = Field(default=None, max_length=120)
+    domain: Literal['loose_parts','rotating','valves','other_primary','unassigned'] | None = None
+    language: Literal['zh','en','bilingual','unknown'] | None = None
+    material_type: Literal['literature','patent','design_report','book','standard','manual','case_report','reference'] | None = None
+    source_url: str | None = Field(default=None, max_length=2000)
+    publisher: str | None = Field(default=None, max_length=200)
+    scope: str | None = Field(default=None, max_length=1200)
+    usage_note: str | None = Field(default=None, max_length=600)
+    access_status: Literal['publicly_available','authorized','unconfirmed'] | None = None
+    note: str = Field(default='', max_length=600)
+
+
+class CompareRequest(Contract):
+    base: str = Field(min_length=1, max_length=100)
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=12, ge=1, le=50)

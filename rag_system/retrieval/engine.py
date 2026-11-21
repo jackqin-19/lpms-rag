@@ -71,6 +71,8 @@ class RetrievalEngine:
 
     def retrieve(self, context, semantic=True):
         rows = self.repository.published_units()
+        requested_revision=context.knowledge_filters.get('document_id')
+        if requested_revision:rows=[row for row in rows if row['doc_id']==requested_revision]
         rows = [row for row in rows if all(row[key] in ("", "*", value) for key, value in context.filters.items())]
         for row in rows:
             row["_unit"] = json.loads(row["metadata"])
@@ -80,7 +82,7 @@ class RetrievalEngine:
         rows = [row for row in rows if all(
             row['_source'].get(key, 'unassigned' if key=='domain' else 'unknown') in
             ((value,'bilingual') if key=='language' and value in ('zh','en') else (value,))
-            for key,value in context.knowledge_filters.items())]
+            for key,value in context.knowledge_filters.items() if key!='document_id')]
         context_lookup={(row['doc_id'],row['sequence']):row for row in rows}
         warnings = list(context.warnings)
         notices = [{"code": "monitoring_context", "message": message, "display": "warning"} for message in warnings]
@@ -88,6 +90,8 @@ class RetrievalEngine:
         def warn(code, message, display="warning"):
             warnings.append(message)
             notices.append({"code": code, "message": message, "display": display})
+        if requested_revision and not rows:
+            warn('selected_revision_unavailable','当前条件下所选文献版本没有可检索片段，请检查启用状态、筛选条件及暂停情况；不会查询其他版本。')
         titles, registered = {}, {}
         for row in rows:
             identifiers = row_document_ids(row)
@@ -96,6 +100,11 @@ class RetrievalEngine:
                 code = next(iter(identifiers))
                 registered[code] = code
         scope = parse_scope(context.question, {title: next(iter(ids)) for title, ids in titles.items() if len(ids) == 1}, registered)
+        if requested_revision and not scope.documents and scope.unscoped_clauses:
+            identifiers=set().union(*(row_document_ids(row) for row in rows)) if rows else set()
+            if len(identifiers)==1:
+                code=next(iter(identifiers))
+                scope.documents=[code];scope.clauses={code:list(scope.unscoped_clauses)};scope.unscoped_clauses=[]
         requested = scope.documents
         explicit_locators = any(scope.clauses.values())
         available = set().union(*(row_document_ids(row) for row in rows)) if rows else set()

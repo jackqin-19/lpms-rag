@@ -191,3 +191,13 @@ GET /api/document/{id}/page/{page}返回原页PNG；非法页400、原件缺失4
 显式同步程序属于完整Django项目；默认仅出计划，`--apply`创建新处理版，`--publish`才发布，需review-note。过期源版本或正文不符则拒绝；不提供由启动/测试触发的同步。`source_attachments`原页链接仅在原件指纹一致、正整数页码时展示；XML节点/外部载荷缺口不伪造PDF页。详情见[接入记录](RESOURCE_CONTEXT_20261121.md)。
 
 本轮原件响应兼容调整：HTML/HTM/XML按text/plain; charset=utf-8及Content-Security-Policy: sandbox返回，保留原字节，防止公开网页脚本在工作区同源执行。PDF原件及页码链接不变；资料解析正文仍在原详情接口查看。
+
+### 资料维护与精确文献范围（2026-11-21后续）
+
+- `POST /api/document/{id}/metadata`：可选title/version/equipment/condition、domain/language/material_type/source_url/publisher/scope/usage_note/access_status及note。白名单外字段拒绝；只从最新处理版本生成同Source新草稿，原件/正文/处理范围和旧发布版保留，新版不自动合格或启用。无实际变化返回原id及unchanged:true。heading/content不变的向量可复用，其他留待显式启用后准备。
+- `GET /api/document/{id}/compare?base={id}&page=1&page_size=12`：同Source版本逐字对比，summary含unchanged/changed/added/removed/availability_changed，另返回metadata_changes、rows、total、base/target与scope；page_size最多50，合计超过8,000片段拒绝。比较只针对已保存片段和登记，不能声称PDF全文相同或语义等价；不统计单独定位变化。
+- `POST /api/task/{id}/retry`：空对象，仅failed ingest允许；检查留存原件SHA及任务参数，创建关联的新queued任务。相同父任务已有queued/running/completed重试则复用；返回202。tasks/task增加可空retry_of及latest_retry:{id,status,document_id}。原任务失败记录保留，不能用此接口换文件或参数；reindex沿用原定向重试。
+- 问答及会话轮次的knowledge_filters增加可选`document_id`，指精确Revision ID；与domain/language同时提供时取交集。缺失、未启用、已替代、全部暂停或筛选后为空均不放宽，notices包含selected_revision_unavailable。后续新版发布不自动改变旧会话范围。仅检索、关键词、语义及预测/历史补召回都受该边界限制，关闭use_knowledge仍普通聊天。
+- 先迁移0005_processingtask_retry_of再启动应用/worker，并构建前端。旧客户端不发送新字段保持旧行为；旧任务关联为空，知识库结构及embedding版本不变，自研回答模型协议不变。回滚旧代码可保留新增可空列，不删除历史任务。
+
+操作及实际验证见[资料维护记录](DOCUMENT_ACTIONS_20261121.md)。本轮未执行生产资料编辑或失败重试，隔离接口测试包含worker完整执行；真实单篇两轮检索及范围恢复已验证。

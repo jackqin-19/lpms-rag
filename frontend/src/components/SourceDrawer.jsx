@@ -1,10 +1,20 @@
 import React, { useEffect, useState } from "react";
-import { Button, Tag, Drawer, Tabs, Spin, Alert, Collapse } from "antd";
+import {
+  Button,
+  Tag,
+  Drawer,
+  Spin,
+  Alert,
+  Collapse,
+  Tooltip,
+} from "antd";
 import { domains, langNames, date } from "../lib/catalog";
 import Icon from "./Icon";
 import { StatusTag, FileMark } from "./common";
 import DocumentReader, { pauseReason } from "./DocumentReader";
 import RetrievalReadiness from "./RetrievalReadiness";
+import VersionComparison from "./VersionComparison";
+import DocumentTabs from "./DocumentTabs";
 
 export default function SourceDrawer({
   detail,
@@ -19,6 +29,8 @@ export default function SourceDrawer({
   detailSequence,
   onUploadVersion,
   onPrepareRetrieval,
+  onEditMetadata,
+  onQuestionDocument,
 }) {
   const [activeTab, setActiveTab] = useState("body");
   const [compare, setCompare] = useState(false);
@@ -104,6 +116,36 @@ export default function SourceDrawer({
               <Button type="link" onClick={() => onUploadVersion(detail)}>
                 上传新版
               </Button>
+              <Tooltip
+                title={
+                  history?.versions?.[0]?.id !== detail.id
+                    ? "请先在历史版本中打开最新处理版本，再修改登记信息"
+                    : "无需重新上传原件，保存为待检查版本"
+                }
+              >
+                <Button
+                  type="link"
+                  disabled={history?.versions?.[0]?.id !== detail.id}
+                  onClick={() => onEditMetadata(detail)}
+                >
+                  修改登记信息
+                </Button>
+              </Tooltip>
+              <Tooltip
+                title={
+                  detail.retrieval_readiness?.keyword_ready
+                    ? "新建对话，仅检索当前这个版本"
+                    : "当前版本启用且有可检索片段后可试问"
+                }
+              >
+                <Button
+                  type="link"
+                  disabled={!detail.retrieval_readiness?.keyword_ready}
+                  onClick={() => onQuestionDocument(detail)}
+                >
+                  在本文献中提问
+                </Button>
+              </Tooltip>
               {/^https?:\/\//i.test(
                 detail.metadata.source_url ||
                   detail.metadata.notice_url ||
@@ -182,7 +224,9 @@ export default function SourceDrawer({
                       </p>
                       <small>
                         设备：
-                        {detail.equipment === "*" ? "未知" : detail.equipment}{" "}
+                        {detail.equipment === "*"
+                          ? "未知"
+                          : detail.equipment}{" "}
                         <b>·</b> 工况：
                         {detail.condition === "*" ? "未知" : detail.condition}
                       </small>
@@ -191,7 +235,7 @@ export default function SourceDrawer({
                 },
               ]}
             />
-            <Tabs
+            <DocumentTabs
               activeKey={activeTab}
               onChange={setActiveTab}
               items={[
@@ -282,6 +326,16 @@ export default function SourceDrawer({
                   ),
                 },
                 {
+                  key: "compare",
+                  label: "版本对比",
+                  children: (
+                    <VersionComparison
+                      document={detail}
+                      versions={history?.versions || []}
+                    />
+                  ),
+                },
+                {
                   key: "history",
                   label: "历史版本与操作",
                   children: (
@@ -334,6 +388,8 @@ export default function SourceDrawer({
                                 legacy_migrated: "历史数据迁入",
                                 postgresql_migrated: "迁入PostgreSQL",
                                 resource_review_synced: "资源核对结果已同步",
+                                metadata_edited:
+                                  "登记信息已修正，生成待检查版本",
                               }[e.action] || e.action}
                             </strong>
                             <small>{date(e.created_at)}</small>
@@ -341,6 +397,7 @@ export default function SourceDrawer({
                               <p>{e.detail.review_note}</p>
                             )}
                             {e.detail.reason && <p>{e.detail.reason}</p>}
+                            {e.detail.note && <p>{e.detail.note}</p>}
                           </div>
                         </div>
                       ))}

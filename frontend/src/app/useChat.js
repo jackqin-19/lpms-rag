@@ -193,6 +193,7 @@ export default function useChat(ready) {
         phase: "waiting",
         use_knowledge: options.use_knowledge !== false,
         generate: options.generate !== false,
+        knowledge_filters: options.knowledge_filters || {},
       };
       setTurns((rows) => [...rows, row]);
       setCurrent((previous) =>

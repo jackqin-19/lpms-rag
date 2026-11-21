@@ -26,11 +26,19 @@ const phases = {
   evidence: "已找到原文",
   generating: "正在生成 · 引用待检查",
 };
-export default function Ask({ chat, status, openDetail }) {
+export default function Ask({
+  chat,
+  status,
+  openDetail,
+  documentIntent,
+  consumeDocumentIntent,
+  documents = [],
+}) {
   const { message, modal } = App.useApp();
   const [question, setQuestion] = useState("");
   const [useKnowledge, setUseKnowledge] = useState(true);
   const [domain, setDomain] = useState("");
+  const [documentScope, setDocumentScope] = useState(null);
   const [search, setSearch] = useState("");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [conversationsOpen, setConversationsOpen] = useState(false);
@@ -59,12 +67,34 @@ export default function Ask({ chat, status, openDetail }) {
   }, [chat.turns]);
   useEffect(() => {
     const last = chat.turns.at(-1);
+    if (chat.sending && !last) return;
     if (last) {
       setUseKnowledge(last.use_knowledge !== false);
       setDomain(last.knowledge_filters?.domain || "");
     }
+    const revisionId = last?.knowledge_filters?.document_id;
+    const document = documents.find((item) => item.id === revisionId);
+    setDocumentScope(
+      revisionId
+        ? {
+            id: revisionId,
+            title: document?.title || "已保存的指定文献",
+            version: document?.version || "",
+          }
+        : null,
+    );
     nearBottom.current = true;
-  }, [chat.current?.id]);
+  }, [chat.current?.id, chat.turns.at(-1)?.id]);
+  useEffect(() => {
+    if (!documentIntent) return;
+    setDocumentScope(documentIntent);
+    setUseKnowledge(true);
+    setDomain("");
+    setQuestion("");
+    setBackground({});
+    setFacts("");
+    consumeDocumentIntent();
+  }, [documentIntent]);
   useEffect(() => {
     if (chat.citation && sourcesOpen)
       document
@@ -88,7 +118,9 @@ export default function Ask({ chat, status, openDetail }) {
     const success = await chat.send(q, {
       use_knowledge: options.useKnowledge ?? useKnowledge,
       generate: options.generate !== false,
-      knowledge_filters: { domain },
+      knowledge_filters: documentScope
+        ? { document_id: documentScope.id }
+        : { domain },
       known_conditions: {
         equipment: background.equipment || "",
         condition: background.condition || "",
@@ -322,6 +354,7 @@ export default function Ask({ chat, status, openDetail }) {
         disabled={!chat.ready || chat.sending}
         onClick={() => {
           chat.fresh();
+          setDocumentScope(null);
           setQuestion("");
         }}
       >
@@ -476,6 +509,7 @@ export default function Ask({ chat, status, openDetail }) {
                 icon={<Icon name="plus" size={17} />}
                 onClick={() => {
                   chat.fresh();
+                  setDocumentScope(null);
                   setQuestion("");
                   setSourcesOpen(false);
                 }}
@@ -538,23 +572,49 @@ export default function Ask({ chat, status, openDetail }) {
                 <Icon name="book" size={29} />
               </div>
               <span className="eyebrow">专业文献 · 原文可溯</span>
-              <h2>核电设备知识助手</h2>
+              <h2>{documentScope ? "在当前文献中提问" : "核电设备知识助手"}</h2>
               <p>
-                围绕公开文献提问，查阅专业方法与研究依据。
-                <br />
-                也可以关闭知识库，与本地模型自由交流。
+                {documentScope ? (
+                  "可以查找本文献的研究对象、方法和原文出处。问题只在下方指定版本中检索。"
+                ) : (
+                  <>
+                    围绕公开文献提问，查阅专业方法与研究依据。
+                    <br />
+                    也可以关闭知识库，与本地模型自由交流。
+                  </>
+                )}
               </p>
               <div className="chat-examples">
-                {[
-                  ["信号分类", "CN107544337B提到了哪些触发信号类别？", true],
-                  [
-                    "工况与报警",
-                    "CN113447977A在满足和不满足预设工况条件时，分别按什么条件报警？",
-                    true,
-                  ],
-                  ["原文定位", "请解释CN107544337B说明书[0047]。", true],
-                  ["普通对话", "请将“主泵振动监测”翻译成英文。", false],
-                ].map(([label, q, kb]) => (
+                {(documentScope
+                  ? [
+                      ["研究对象", "本文献研究的主要设备或对象是什么？", true],
+                      ["方法步骤", "本文献提出的方法包括哪些主要步骤？", true],
+                      [
+                        "条件与限制",
+                        "原文对方法的使用条件或限制有哪些说明？",
+                        true,
+                      ],
+                      [
+                        "查找原文",
+                        "请查找本文献介绍主要方法的原文，并给出出处。",
+                        true,
+                      ],
+                    ]
+                  : [
+                      [
+                        "信号分类",
+                        "CN107544337B提到了哪些触发信号类别？",
+                        true,
+                      ],
+                      [
+                        "工况与报警",
+                        "CN113447977A在满足和不满足预设工况条件时，分别按什么条件报警？",
+                        true,
+                      ],
+                      ["原文定位", "请解释CN107544337B说明书[0047]。", true],
+                      ["普通对话", "请将“主泵振动监测”翻译成英文。", false],
+                    ]
+                ).map(([label, q, kb]) => (
                   <button
                     disabled={chat.busy}
                     key={label}
@@ -700,6 +760,26 @@ export default function Ask({ chat, status, openDetail }) {
           )}
         </div>
         <div className="chat-composer">
+          {documentScope && (
+            <div className="document-question-scope">
+              <div>
+                <strong>
+                  {useKnowledge ? "仅查询本文献" : "普通对话 · 当前未检索"}
+                </strong>
+                <span>
+                  {documentScope.title}
+                  {documentScope.version ? ` · ${documentScope.version}` : ""}
+                </span>
+              </div>
+              <Button
+                size="small"
+                disabled={chat.busy || chat.sending}
+                onClick={() => setDocumentScope(null)}
+              >
+                查询全部资料
+              </Button>
+            </div>
+          )}
           {chat.current?.archived || chat.current?.deleted ? (
             <div className="archived-notice">
               {chat.current.deleted
@@ -755,19 +835,21 @@ export default function Ask({ chat, status, openDetail }) {
                       />
                       查知识库
                     </label>
-                    <Select
-                      aria-label="问答资料方向"
-                      value={domain}
-                      disabled={!chat.ready || !useKnowledge || chat.busy}
-                      onChange={setDomain}
-                      options={[
-                        { value: "", label: "全部设备方向" },
-                        ...domains.map((d) => ({
-                          value: d.key,
-                          label: d.label,
-                        })),
-                      ]}
-                    />
+                    {!documentScope && (
+                      <Select
+                        aria-label="问答资料方向"
+                        value={domain}
+                        disabled={!chat.ready || !useKnowledge || chat.busy}
+                        onChange={setDomain}
+                        options={[
+                          { value: "", label: "全部设备方向" },
+                          ...domains.map((d) => ({
+                            value: d.key,
+                            label: d.label,
+                          })),
+                        ]}
+                      />
+                    )}
                     <Tooltip title="补充已知设备、工况或监测结果">
                       <button
                         className="context-button"
