@@ -65,6 +65,20 @@ class WorkspaceApiTests(TransactionTestCase):
         self.assertEqual(result.status_code,200);self.assertEqual(Revision.objects.get(pk=old['id']).status,'superseded')
         self.assertEqual(Revision.objects.filter(status='published').count(),1)
         self.assertEqual(len(self.client.get('/api/document/'+new['id']+'/history').data['versions']),2)
+        task=ProcessingTask.objects.get(pk=result.data['index_task_id'])
+        self.assertEqual(task.kind,'reindex');self.assertEqual(task.status,'queued')
+        with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
+        task.refresh_from_db();self.assertEqual(task.status,'completed')
+        self.assertEqual(Unit.objects.filter(revision_id=new['id'],vector__isnull=False).count(),1)
+        repeated=self.post('publish',{'document_id':new['id'],'reviewed':True,'acknowledge_warnings':True,'review_note':'模拟补充说明'})
+        self.assertNotIn('index_task_id',repeated.data)
+        self.assertEqual(ProcessingTask.objects.count(),1)
+    def test_publish_and_index_queue_commit_together(self):
+        old=self.add_doc();new=self.rag.ingest('simulation.md','另一个模拟处理版本。'.encode(),version='SIMULATED-2')
+        with patch('backend.knowledge.views.ProcessingTask.objects.create',side_effect=RuntimeError('simulated queue unavailable')):
+            with self.assertRaises(RuntimeError):self.post('publish',{'document_id':new['id'],'reviewed':True,'acknowledge_warnings':True})
+        self.assertEqual(Revision.objects.get(pk=old['id']).status,'published')
+        self.assertEqual(Revision.objects.get(pk=new['id']).status,'draft')
     def test_withdraw_removes_from_retrieval_without_deleting_original(self):
         row=self.add_doc();self.assertEqual(self.post('withdraw',{'document_id':row['id'],'reason':'模拟测试撤回'}).status_code,200)
         self.assertFalse(self.post('retrieve',{'question':'模拟原文'}).data['evidence'])

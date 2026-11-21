@@ -2,6 +2,7 @@ import React from "react";
 import { Button, Input, Select, Table, Switch } from "antd";
 import { domains, stateNames, typeNames, langNames } from "../lib/catalog";
 import Icon from "../components/Icon";
+import DocumentWorkflow from "../components/DocumentWorkflow";
 import { StatusTag, FileMark, InfoEmpty } from "../components/common";
 const { TextArea } = Input;
 export default function Library({
@@ -112,13 +113,14 @@ export default function Library({
   ];
   return (
     <section className="panel library-panel">
+      <DocumentWorkflow />
       <div className="library-scope-summary">
         <strong>共 {status.documents} 份资料</strong>
         <span>
           <i className="tiny-dot" />
           {status.published} 份可检索
         </span>
-        <span>{status.pending_review} 个版本待核对</span>
+        <span>{status.pending_review} 个版本待检查</span>
         <small>数量包含草稿，检索使用已发布版本。</small>
       </div>
       <div className="library-tabs">
@@ -182,7 +184,7 @@ export default function Library({
             checked={showHistory}
             onChange={setShowHistory}
           />
-          版本历史
+          包含旧版和已停用
         </label>
       </div>
       <Table

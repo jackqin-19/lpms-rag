@@ -35,9 +35,9 @@ export async function api(path, body) {
   return data;
 }
 
-export async function patchApi(path, body) {
+export async function patchApi(path, body, method = "PATCH") {
   const response = await fetch("/api/" + path, {
-    method: "PATCH",
+    method,
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
     body: JSON.stringify(body),

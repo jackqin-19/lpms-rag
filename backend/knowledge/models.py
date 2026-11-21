@@ -75,6 +75,7 @@ class Conversation(models.Model):
     owner = models.CharField(max_length=40, db_index=True)
     title = models.CharField(max_length=120, default='新对话')
     archived = models.BooleanField(default=False)
+    deleted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

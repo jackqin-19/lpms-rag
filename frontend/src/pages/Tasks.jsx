@@ -13,6 +13,12 @@ export default function Tasks({
 }) {
   return (
     <>
+      <div className="task-next-step">
+        <strong>整理完成后，下一步做什么？</strong>
+        <p>
+          文件整理任务完成后，点击右侧“检查内容并启用”，对照原件检查文字和片段。语义检索准备任务会在启用后自动排队。
+        </p>
+      </div>
       <div className="task-summary">
         {[
           ["queued", "等待处理"],
@@ -60,8 +66,8 @@ export default function Tasks({
                       <strong>{j.label}</strong>
                       <small>
                         {j.kind === "ingest"
-                          ? "资料解析与知识单元整理"
-                          : "已发布资料语义编码"}
+                          ? "读取文件文字，拆成带出处的问答片段"
+                          : "准备语义检索，让系统能按含义找资料"}
                       </small>
                     </span>
                   </div>
@@ -90,19 +96,21 @@ export default function Tasks({
                         className="text-link"
                         onClick={() => openDetail(j.result.id)}
                       >
-                        {j.result.chunks} 个知识单元 · 查看资料版本{" "}
+                        检查内容并启用 · {j.result.chunks} 个片段{" "}
                         <Icon name="arrow" size={14} />
                       </button>
                     ) : (
                       <span className="success-text">
-                        新增编码 {j.result.indexed} 个单元
+                        语义检索准备完成 · 新处理 {j.result.indexed} 个片段
                       </span>
                     )
                   ) : (
                     <span className="muted">
                       {j.status === "running"
-                        ? "正在处理原件，请稍候"
-                        : "原件已留存，等待开始"}
+                        ? j.kind === "ingest"
+                          ? "正在读取和分段，请稍候"
+                          : "正在准备语义检索，请稍候"
+                        : "等待后台处理"}
                     </span>
                   ),
               },
@@ -123,7 +131,7 @@ export default function Tasks({
       </section>
       <p className="footnote">
         显示最近100条处理记录。
-        新资料处理完成后先进入待核对状态。只有核对并发布的版本参与检索；处理失败不会替换现有发布版本。
+        文件整理完成不等于已经用于问答。先检查并启用；处理失败不会替换当前启用的版本。
       </p>
     </>
   );

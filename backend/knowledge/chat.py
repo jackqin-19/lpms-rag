@@ -27,6 +27,10 @@ class ConversationEdit(BaseModel):
     archived: bool | None = None
 
 
+class ConversationChange(ConversationEdit):
+    deleted: bool | None = None
+
+
 class Run:
     def __init__(self):
         self.cancel = Cancellation()
@@ -59,7 +63,7 @@ def conversation_for(request, conversation_id):
 
 
 def turn_for(request, turn_id):
-    row = ChatTurn.objects.filter(pk=turn_id, conversation__owner=owner(request)).first()
+    row = ChatTurn.objects.filter(pk=turn_id, conversation__owner=owner(request), conversation__deleted=False).first()
     if not row:
         raise NotFound('回答记录不存在')
     return row
@@ -94,20 +98,33 @@ def conversations(request):
         edit = ConversationEdit.model_validate(request.data)
         row = Conversation.objects.create(owner=who,title=edit.title or '新对话')
         return Response({'id':row.id,'title':row.title},status=201)
-    rows = Conversation.objects.filter(owner=who,archived=request.query_params.get('archived')=='1').annotate(turn_count=Count('turns')).order_by('-updated_at')[:100]
-    return Response([{'id':r.id,'title':r.title,'archived':r.archived,'turn_count':r.turn_count,'updated_at':r.updated_at} for r in rows])
+    rows = Conversation.objects.filter(owner=who,deleted=request.query_params.get('deleted')=='1')
+    if request.query_params.get('deleted') != '1':
+        rows = rows.filter(archived=request.query_params.get('archived')=='1')
+    rows = rows.annotate(turn_count=Count('turns')).order_by('-updated_at')[:100]
+    return Response([{'id':r.id,'title':r.title,'archived':r.archived,'deleted':r.deleted,'turn_count':r.turn_count,'updated_at':r.updated_at} for r in rows])
 
 
-@api_view(['GET','PATCH'])
+@api_view(['GET','PATCH','DELETE'])
 def conversation(request, conversation_id):
     row = conversation_for(request,conversation_id)
-    if request.method == 'PATCH':
-        edit = ConversationEdit.model_validate(request.data)
-        for key,value in edit.model_dump(exclude_none=True).items():
-            setattr(row,key,value)
-        row.save()
+    if request.method in ('PATCH','DELETE'):
+        changes = {'deleted':True} if request.method == 'DELETE' else ConversationChange.model_validate(request.data).model_dump(exclude_none=True)
+        for old in row.turns.filter(status__in=['queued','running','cancelling']):reconcile(old)
+        with transaction.atomic():
+            row = Conversation.objects.select_for_update().get(pk=row.id)
+            if changes.get('deleted') is True and row.turns.filter(status__in=['queued','running','cancelling']).exists():
+                raise ValidationError('请先停止生成或等待回答完成，再删除对话')
+            if row.deleted and changes != {'deleted':False} and request.method != 'DELETE':
+                raise ValidationError('对话已在回收站，请先恢复')
+            if changes.get('deleted') is False:
+                changes['archived'] = False
+            for key,value in changes.items():setattr(row,key,value)
+            row.save()
+        if request.method == 'DELETE':
+            return Response({'id':row.id,'deleted':True})
     turns = list(row.turns.order_by('-created_at','-id')[:100])
-    return Response({'id':row.id,'title':row.title,'archived':row.archived,'turns':[turn_data(t) for t in reversed(turns)],
+    return Response({'id':row.id,'title':row.title,'archived':row.archived,'deleted':row.deleted,'turns':[turn_data(t) for t in reversed(turns)],
         'history_limit':100})
 
 
@@ -161,8 +178,8 @@ def execute(turn_id, contract, history, run):
 @api_view(['POST'])
 def turns(request, conversation_id):
     row=conversation_for(request,conversation_id)
-    if row.archived:
-        raise ValidationError('对话已归档，请新建对话')
+    if row.archived or row.deleted:
+        raise ValidationError('对话已归档或移入回收站，请先恢复或新建对话')
     if 'history' in request.data:
         raise ValidationError('会话历史由服务读取，请只提交当前问题')
     contract=AskRequest.model_validate(request.data)
@@ -175,6 +192,8 @@ def turns(request, conversation_id):
             raise Throttled(detail='本地模型正在处理其他请求，请稍后再试')
         with transaction.atomic():
             locked=Conversation.objects.select_for_update().get(pk=row.id)
+            if locked.deleted or locked.archived:
+                raise ValidationError('对话已归档或移入回收站，请先恢复或新建对话')
             if locked.turns.filter(status__in=['queued','running','cancelling']).exists():
                 raise ValidationError('当前对话仍有回答进行中，请先等待或停止生成')
             history=history_for(row.id)

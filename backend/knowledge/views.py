@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import timedelta
 import importlib.metadata
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
 from django.http import FileResponse, HttpResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -17,7 +17,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rag_system.contracts import AskRequest, IngestRequest, SourceMetadata, PublishRequest, WithdrawRequest
 from rag_system.services.knowledge import count_body
-from backend.knowledge.models import ProcessingTask, Revision, Unit, WorkerState
+from backend.knowledge.models import ProcessingTask, Revision, Source, Unit, WorkerState
 from backend.knowledge.service import get_rag
 
 DOMAINS = [
@@ -176,8 +176,16 @@ def ingest(request):
 def publish(request):
     data=PublishRequest.model_validate(request.data)
     if not data.reviewed:raise ValueError('请先核对原件、出处和适用范围')
-    return Response(get_rag().publish(data.document_id,acknowledge_warnings=data.acknowledge_warnings,
-        count_as_qualified=data.count_as_qualified,review_note=data.review_note))
+    document = existing_document(data.document_id)
+    with transaction.atomic():
+        Source.objects.select_for_update().get(pk=document['source_id'])
+        was_published = Revision.objects.select_for_update().get(pk=data.document_id).status == 'published'
+        result = get_rag().publish(data.document_id,acknowledge_warnings=data.acknowledge_warnings,
+            count_as_qualified=data.count_as_qualified,review_note=data.review_note)
+        if not was_published:
+            task = ProcessingTask.objects.create(kind='reindex',label='准备新启用资料的语义检索')
+            result = {**result,'index_task_id':task.id}
+    return Response(result)
 
 @api_view(['POST'])
 def withdraw(request):

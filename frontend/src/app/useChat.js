@@ -11,6 +11,7 @@ export default function useChat(ready) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [archived, setArchived] = useState(false);
+  const [trash, setTrash] = useState(false);
   const [selectedTurn, setSelectedTurn] = useState("");
   const [citation, setCitation] = useState("");
   const channel = useRef(null);
@@ -19,9 +20,10 @@ export default function useChat(ready) {
   const runId = useRef("");
   const stopRequested = useRef(false);
 
-  const refresh = async (showArchived = archived) => {
+  const refresh = async (showArchived = archived, showTrash = trash) => {
     const rows = await api(
-      "conversations" + (showArchived ? "?archived=1" : ""),
+      "conversations" +
+        (showTrash ? "?deleted=1" : showArchived ? "?archived=1" : ""),
     );
     setConversations(rows);
     return rows;
@@ -224,20 +226,37 @@ export default function useChat(ready) {
   };
   const edit = async (id, changes) => {
     try {
-      await patchApi("conversations/" + id, changes);
+      const updated = await patchApi("conversations/" + id, changes);
       await refresh();
       if (currentId.current === id) {
         if (changes.archived) fresh();
-        else setCurrent((row) => ({ ...row, ...changes }));
+        else setCurrent((row) => ({ ...row, ...updated }));
       }
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  };
+  const remove = async (id) => {
+    await patchApi("conversations/" + id, undefined, "DELETE");
+    if (currentId.current === id) fresh();
+    await refresh();
+  };
+  const showArchive = async (value) => {
+    setArchived(value);
+    setTrash(false);
+    try {
+      await refresh(value, false);
     } catch (e) {
       setError(e.message);
     }
   };
-  const showArchive = async (value) => {
-    setArchived(value);
+  const showTrash = async (value) => {
+    setTrash(value);
+    setArchived(false);
     try {
-      await refresh(value);
+      await refresh(false, value);
     } catch (e) {
       setError(e.message);
     }
@@ -254,12 +273,15 @@ export default function useChat(ready) {
     setError,
     sending,
     archived,
+    trash,
     showArchive,
+    showTrash,
     open,
     fresh,
     send,
     stop,
     edit,
+    remove,
     busy: sending || turns.some((row) => activeStatuses.includes(row.status)),
     select: (id, ref = "") => {
       setSelectedTurn(id);

@@ -15,10 +15,10 @@ export const domains = [
   },
 ];
 export const stateNames = {
-  draft: "待核对",
+  draft: "待检查",
   published: "可检索",
   superseded: "历史版本",
-  withdrawn: "已撤回",
+  withdrawn: "已停用",
 };
 export const taskNames = {
   queued: "排队中",

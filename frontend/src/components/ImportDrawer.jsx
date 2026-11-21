@@ -1,5 +1,14 @@
 import React from "react";
-import { Button, Input, Select, Drawer, Form, Upload, Collapse } from "antd";
+import {
+  Button,
+  Input,
+  Select,
+  Drawer,
+  Form,
+  Upload,
+  Collapse,
+  Alert,
+} from "antd";
 import { domains, typeNames } from "../lib/catalog";
 import Icon from "./Icon";
 
@@ -14,7 +23,12 @@ export default function ImportDrawer({
   setFiles,
   message,
   uploadForm,
+  documents,
 }) {
+  const existing = documents?.find(
+    (document) =>
+      document.filename.toLowerCase() === files[0]?.name.toLowerCase(),
+  );
   return (
     <Drawer
       title={
@@ -28,15 +42,15 @@ export default function ImportDrawer({
       width={590}
       footer={
         <div className="drawer-footer">
-          <span>整理完成后，在处理任务中核对并发布</span>
+          <span>上传后会打开处理任务，完成后再检查内容</span>
           <Button type="primary" loading={uploading} onClick={importFile}>
-            上传并整理原文 <Icon name="arrow" size={16} />
+            开始整理 <Icon name="arrow" size={16} />
           </Button>
         </div>
       }
     >
       <p className="drawer-intro">
-        上传原件 → 后台整理 → 核对并发布。分类请按这份原件主动选择。
+        先上传原件，再检查整理结果，最后决定是否让问答使用。上传不会直接启用资料。
       </p>
       <Upload.Dragger
         className="import-dropzone"
@@ -60,6 +74,20 @@ export default function ImportDrawer({
         <h3>点击选择，或将文件拖到这里</h3>
         <p>PDF / DOCX / TXT / MD · 单文件不超过20MB</p>
       </Upload.Dragger>
+      {!!files.length && (
+        <Alert
+          className="import-source-match"
+          type={existing ? "warning" : "info"}
+          title={
+            existing ? `将归入已有资料：${existing.title}` : "将建立一份新资料"
+          }
+          description={
+            existing
+              ? "文件名相同，保存为同一资料的处理版本；现有启用版本保持不变，直到你检查并启用新版。"
+              : "当前按文件名识别资料。更新已有文献时请保留原文件名；无关资料请使用不同文件名。"
+          }
+        />
+      )}
       <p className="small-note">
         扫描件需先OCR。原文中的表格、公式和图片需要对照核对。
       </p>
@@ -115,10 +143,11 @@ export default function ImportDrawer({
           </Form.Item>
           <Form.Item
             name="version"
-            label="版本 / 公开号"
-            rules={[{ required: true, message: "请填写原件版本或公开号" }]}
+            label="版本标识 / 公开号"
+            extra="专利填公开号；论文可填发表年份，或用“本次整理1”等自定义标识区分处理记录。"
+            rules={[{ required: true, message: "请填写便于识别的版本标识" }]}
           >
-            <Input placeholder="例如：CN107544337B" maxLength={120} />
+            <Input placeholder="例如：CN107544337B 或 2025版" maxLength={120} />
           </Form.Item>
         </div>
         <Form.Item name="source_url" label="原始来源链接">

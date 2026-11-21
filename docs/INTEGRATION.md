@@ -161,6 +161,17 @@ question支持已登记报告代码的完整排版变体及NRC RIS/IN编号，�
 
 ## 2026-11-21资源文件交付协议
 
+### 对话回收站与资料启用操作补充
+
+- `GET /api/conversations`默认排除deleted；`?archived=1`查询未删除归档；`?deleted=1`查询当前本机会话的回收站，优先于archived。
+- `DELETE /api/conversations/{id}`返回200及`{id,deleted:true}`，仅标记移入回收站，保留全部轮次。可重复提交；有活动生成时返回400。所有者检查、CSRF及同源限制沿用，不提供物理清空。
+- `PATCH /api/conversations/{id}`新增可选`deleted`布尔值；false恢复到最近对话，同时archived=false，true与删除使用同一检查。已删除记录只允许单独恢复或重复删除；恢复前禁止新增轮次、通过turn接口读取/订阅。对话详情GET仍可只读查看保存内容。
+- 对话列表/详情新增`deleted`字段。需要先迁移`0003_conversation_deleted`并重启应用，旧数据默认false；旧客户端不使用新字段可继续工作。回滚旧代码前应先恢复回收站记录，避免旧客户端把这些记录当作普通对话；本轮不移除列或物理删除历史。
+- `POST /api/publish`原字段不变；从未启用状态切换时，发布与创建reindex后台任务同一事务提交，响应新增`index_task_id`。同版已发布时补充记录不创建新任务。任务失败不等于发布自动回滚：文字检索仍可使用当前版本，语义检索准备需查看处理任务并可重新提交；入队本身失败则事务回滚。CLI直接发布保持既有行为，不自动创建HTTP任务。
+- 页面“待检查”“启用检索”“已停用”分别对应既有draft、publish操作、withdrawn，底层资料状态名未改。资料仍按文件名归组，无新source_id入参。
+
+操作、模拟回归及实际界面范围见[使用说明](USAGE_SIMPLIFICATION_20261121.md)。不改变回答模型协议、embedding权重或专业效能状态。
+
 新增显式CLI输出`knowledge-resource-package.v1`，不是HTTP请求或自动导入协议。`body/units.jsonl`为unit_id/content；`metadata/units.jsonl`按unit_id关联来源版本、原文定位、角色/逐字实体、关系、附件、候选排除及审校状态；sources/attachments/summary/schema为JSON；provenance保存可重建快照；manifest登记冻结文件大小和SHA-256。数据字典及计数规则随包。
 
 当前REST、数据库与向量格式不变，无迁移，无自动重处理或发布。规范单元通过member_unit_ids回查原检索片段，不可把新单元ID直接冒充现有API evidence的ID。旧导出接口不自动变为完整资源打包接口。详见[资源交付与命令](RESOURCE_DELIVERY_524_20261121.md)。

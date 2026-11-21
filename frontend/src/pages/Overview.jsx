@@ -21,14 +21,16 @@ export default function Overview({
             "可检索文献",
             status.published,
             "份",
-            `${status.pending_review} 个版本待核对`,
+            `${status.pending_review} 个版本待检查`,
             "book",
           ],
           [
-            "可检索单元",
+            "问答检索片段",
             status.retrievable_chunks ?? status.chunks,
             "个",
-            status.withheld_chunks ? `另有 ${status.withheld_chunks} 个单元暂不参与检索` : `${status.embedded} 个已建立语义索引`,
+            status.withheld_chunks
+              ? `另有 ${status.withheld_chunks} 个单元暂不参与检索`
+              : `${status.embedded} 个已建立语义索引`,
             "grid",
           ],
           [

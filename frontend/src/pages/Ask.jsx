@@ -124,6 +124,24 @@ export default function Ask({ chat, status, openDetail }) {
       onOk: () => chat.edit(row.id, { title: value.trim() || row.title }),
     });
   };
+  const deleteConversation = (row) => {
+    modal.confirm({
+      title: "删除这段对话？",
+      content: "对话将移入回收站，可随时恢复。文献和知识库不会受到影响。",
+      okText: "移入回收站",
+      okButtonProps: { danger: true },
+      cancelText: "取消",
+      onOk: async () => {
+        try {
+          await chat.remove(row.id);
+          message.success("对话已移入回收站");
+        } catch (error) {
+          message.error(error.message);
+          throw error;
+        }
+      },
+    });
+  };
   const copy = async (text) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -296,17 +314,7 @@ export default function Ask({ chat, status, openDetail }) {
   const conversationRail = (
     <aside className="conversation-rail">
       <div className="conversation-rail-head">
-        <h2>对话</h2>
-        <Tooltip title={chat.archived ? "查看最近对话" : "查看已归档对话"}>
-          <button
-            aria-label="切换归档列表"
-            disabled={!chat.ready || chat.busy}
-            className={chat.archived ? "is-active" : ""}
-            onClick={() => chat.showArchive(!chat.archived)}
-          >
-            <Icon name="archive" size={17} />
-          </button>
-        </Tooltip>
+        <h2>对话记录</h2>
       </div>
       <Button
         className="new-chat"
@@ -327,9 +335,29 @@ export default function Ask({ chat, status, openDetail }) {
         onChange={(e) => setSearch(e.target.value)}
         allowClear
       />
+      <Select
+        aria-label="对话列表范围"
+        className="conversation-scope-select"
+        value={chat.trash ? "trash" : chat.archived ? "archived" : "recent"}
+        disabled={!chat.ready || chat.busy}
+        onChange={(value) =>
+          value === "trash"
+            ? chat.showTrash(true)
+            : chat.showArchive(value === "archived")
+        }
+        options={[
+          { value: "recent", label: "最近对话" },
+          { value: "archived", label: "已归档" },
+          { value: "trash", label: "回收站" },
+        ]}
+      />
       <div className="conversation-list">
         <div className="list-caption">
-          {chat.archived ? "已归档" : "最近对话"}
+          {chat.trash
+            ? "删除的对话可在此恢复"
+            : chat.archived
+              ? "已归档"
+              : "最近对话"}
         </div>
         {chat.conversations
           .filter((r) => r.title.toLowerCase().includes(search.toLowerCase()))
@@ -357,19 +385,39 @@ export default function Ask({ chat, status, openDetail }) {
               <Dropdown
                 trigger={["click"]}
                 menu={{
-                  items: [
-                    {
-                      key: "rename",
-                      label: "重命名",
-                      onClick: () => rename(r),
-                    },
-                    {
-                      key: "archive",
-                      label: r.archived ? "恢复对话" : "归档对话",
-                      disabled: r.id === chat.current?.id && chat.busy,
-                      onClick: () => chat.edit(r.id, { archived: !r.archived }),
-                    },
-                  ],
+                  items: chat.trash
+                    ? [
+                        {
+                          key: "restore",
+                          label: "恢复到最近对话",
+                          onClick: async () => {
+                            if (await chat.edit(r.id, { deleted: false }))
+                              message.success("对话已恢复到最近对话");
+                          },
+                        },
+                      ]
+                    : [
+                        {
+                          key: "rename",
+                          label: "重命名",
+                          onClick: () => rename(r),
+                        },
+                        {
+                          key: "archive",
+                          label: r.archived ? "恢复对话" : "归档对话",
+                          disabled: r.id === chat.current?.id && chat.busy,
+                          onClick: () =>
+                            chat.edit(r.id, { archived: !r.archived }),
+                        },
+                        { type: "divider" },
+                        {
+                          key: "delete",
+                          label: "删除对话",
+                          danger: true,
+                          disabled: r.id === chat.current?.id && chat.busy,
+                          onClick: () => deleteConversation(r),
+                        },
+                      ],
                 }}
               >
                 <button
@@ -383,7 +431,11 @@ export default function Ask({ chat, status, openDetail }) {
           ))}
         {!chat.conversations.length && (
           <p className="list-empty">
-            {chat.archived ? "暂无归档对话" : "开始提问后，会话将自动保存。"}
+            {chat.trash
+              ? "回收站为空"
+              : chat.archived
+                ? "暂无归档对话"
+                : "开始提问后，会话将自动保存。"}
           </p>
         )}
       </div>
@@ -648,11 +700,20 @@ export default function Ask({ chat, status, openDetail }) {
           )}
         </div>
         <div className="chat-composer">
-          {chat.current?.archived ? (
+          {chat.current?.archived || chat.current?.deleted ? (
             <div className="archived-notice">
-              此对话已归档。
+              {chat.current.deleted
+                ? "此对话在回收站中，恢复后可继续提问。"
+                : "此对话已归档。"}
               <Button
-                onClick={() => chat.edit(chat.current.id, { archived: false })}
+                onClick={() =>
+                  chat.edit(
+                    chat.current.id,
+                    chat.current.deleted
+                      ? { deleted: false }
+                      : { archived: false },
+                  )
+                }
               >
                 恢复对话
               </Button>

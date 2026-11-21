@@ -4,7 +4,7 @@ import SourceDrawer from "../components/SourceDrawer";
 import ImportDrawer from "../components/ImportDrawer";
 import React, { useEffect, useRef, useState } from "react";
 import { App as AntApp } from "antd";
-import { Button, Input, Form, Spin, Alert } from "antd";
+import { Button, Input, Form, Spin, Alert, Tooltip } from "antd";
 import { domains } from "../lib/catalog";
 import Icon from "../components/Icon";
 
@@ -150,14 +150,18 @@ export default function Workspace() {
     try {
       const v = await reviewForm.validateFields();
       setReviewing(true);
-      await api("publish", {
+      const result = await api("publish", {
         document_id: detail.id,
         reviewed: true,
         acknowledge_warnings: v.acknowledge,
         count_as_qualified: !!v.qualified,
         review_note: v.note || "",
       });
-      message.success("核对记录已保存，该版本已发布");
+      message.success(
+        result.index_task_id
+          ? "资料已启用，后台正在准备语义检索"
+          : "检查记录已保存",
+      );
       setReviewOpen(false);
       await openDetail(detail.id);
       await load();
@@ -170,18 +174,20 @@ export default function Workspace() {
   const withdraw = () => {
     let reason = "";
     modal.confirm({
-      title: "撤回该版本",
+      title: "停用这份资料的当前版本？",
       content: (
         <div>
-          <p>撤回后停止参与检索，版本历史与原件保留。</p>
+          <p>
+            停用后，问答不再使用此版本；旧版本不会自动恢复。原件和历史记录保留，可重新检查后启用。
+          </p>
           <TextArea
             rows={3}
-            placeholder="请说明撤回原因"
+            placeholder="请说明停用原因"
             onChange={(e) => (reason = e.target.value)}
           />
         </div>
       ),
-      okText: "确认撤回",
+      okText: "确认停用",
       okButtonProps: { danger: true },
       cancelText: "取消",
       onOk: async () => {
@@ -190,7 +196,7 @@ export default function Workspace() {
           throw Error();
         }
         await api("withdraw", { document_id: detail.id, reason });
-        message.success("已撤回");
+        message.success("已停用，此版本不再参与检索");
         await openDetail(detail.id);
         await load();
       },
@@ -199,7 +205,7 @@ export default function Workspace() {
   const reindex = async () => {
     try {
       await api("reindex", {});
-      message.success("已提交索引更新任务");
+      message.success("已提交语义检索准备任务，可在处理任务中查看");
       navigate("tasks");
       await load();
     } catch (e) {
@@ -356,12 +362,14 @@ export default function Workspace() {
               <div className="page-heading-actions">
                 {page === "library" && status && (
                   <>
-                    <Button
-                      onClick={reindex}
-                      icon={<Icon name="refresh" size={15} />}
-                    >
-                      更新索引
-                    </Button>
+                    <Tooltip title="通常无需点击。启用新资料会自动准备；准备失败后可在这里重新提交。">
+                      <Button
+                        onClick={reindex}
+                        icon={<Icon name="refresh" size={15} />}
+                      >
+                        重新准备检索
+                      </Button>
+                    </Tooltip>
                     <Button
                       type="primary"
                       icon={<Icon name="plus" size={15} />}
@@ -454,6 +462,7 @@ export default function Workspace() {
         setFiles={setFiles}
         message={message}
         uploadForm={uploadForm}
+        documents={docs}
       />
       <SourceDrawer
         detail={detail}
@@ -473,6 +482,7 @@ export default function Workspace() {
         reviewing={reviewing}
         publish={publish}
         reviewForm={reviewForm}
+        detail={detail}
       />
     </div>
   );
