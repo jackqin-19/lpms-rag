@@ -3333,8 +3333,14 @@ svg {
   font-weight: 500;
   font-size: 13px;
   color: #355b59;
-  white-space: nowrap;
+  line-height: 1.6;
 }
+.tracked-import { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 22px; }
+.tracked-import > div { min-width: 0; flex: 1 1 220px; }
+.tracked-import small, .tracked-import strong { display: block; }
+.tracked-import small { color: #536f64; margin-bottom: 4px; }
+.tracked-import strong { overflow-wrap: anywhere; }
+.tracked-import [role="status"] { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 7px; font-size: 13px; }
 .unit-availability small,
 .doc-state-stack small {
   display: block;

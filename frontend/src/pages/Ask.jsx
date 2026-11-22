@@ -43,15 +43,20 @@ export default function Ask({
   chat,
   status,
   openDetail,
-  documentIntent,
-  consumeDocumentIntent,
   documents = [],
 }) {
   const { message, modal } = App.useApp();
-  const [question, setQuestion] = useState("");
-  const [useKnowledge, setUseKnowledge] = useState(true);
-  const [domain, setDomain] = useState("");
-  const [documentScope, setDocumentScope] = useState(null);
+  const last = chat.turns.at(-1);
+  const revisionId = last?.knowledge_filters?.document_id;
+  const source = revisionId && documents.find((item) => item.id === revisionId);
+  const {
+    question = "", background = {}, facts = "",
+    useKnowledge = last?.use_knowledge !== false,
+    domain = last?.knowledge_filters?.domain || "",
+    documentScope = revisionId ? {
+      id: revisionId, title: source?.title || "已保存的指定文献", version: source?.version || "",
+    } : null,
+  } = chat.draft;
   const [search, setSearch] = useState("");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [conversationsOpen, setConversationsOpen] = useState(false);
@@ -59,8 +64,6 @@ export default function Ask({
   const desktopSources = useMediaQuery("(min-width: 1101px)");
   const desktopHistory = useMediaQuery("(min-width: 1400px)");
   const [backgroundOpen, setBackgroundOpen] = useState(false);
-  const [background, setBackground] = useState({});
-  const [facts, setFacts] = useState("");
   const scroll = useRef(null),
     nearBottom = useRef(true);
   const selected = chat.selected;
@@ -86,35 +89,8 @@ export default function Ask({
       scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [chat.turns]);
   useEffect(() => {
-    const last = chat.turns.at(-1);
-    if (chat.sending && !last) return;
-    if (last) {
-      setUseKnowledge(last.use_knowledge !== false);
-      setDomain(last.knowledge_filters?.domain || "");
-    }
-    const revisionId = last?.knowledge_filters?.document_id;
-    const document = documents.find((item) => item.id === revisionId);
-    setDocumentScope(
-      revisionId
-        ? {
-            id: revisionId,
-            title: document?.title || "已保存的指定文献",
-            version: document?.version || "",
-          }
-        : null,
-    );
     nearBottom.current = true;
-  }, [chat.current?.id, chat.turns.at(-1)?.id]);
-  useEffect(() => {
-    if (!documentIntent) return;
-    setDocumentScope(documentIntent);
-    setUseKnowledge(true);
-    setDomain("");
-    setQuestion("");
-    setBackground({});
-    setFacts("");
-    consumeDocumentIntent();
-  }, [documentIntent]);
+  }, [chat.current?.id, last?.id]);
   useEffect(() => {
     if (!chat.citation || !sourcesOpen) return;
     const frame = window.requestAnimationFrame(() => {
@@ -155,7 +131,6 @@ export default function Ask({
       signal_facts: signal,
     });
     if (success) {
-      setQuestion("");
       nearBottom.current = true;
     }
   };
@@ -391,8 +366,6 @@ export default function Ask({
         disabled={!chat.ready || chat.sending}
         onClick={() => {
           chat.fresh();
-          setDocumentScope(null);
-          setQuestion("");
         }}
       >
         新建对话
@@ -546,8 +519,6 @@ export default function Ask({
                 icon={<Icon name="plus" size={17} />}
                 onClick={() => {
                   chat.fresh();
-                  setDocumentScope(null);
-                  setQuestion("");
                   setSourcesOpen(false);
                 }}
               />
@@ -656,7 +627,7 @@ export default function Ask({
                     disabled={chat.busy}
                     key={label}
                     onClick={() => {
-                      setUseKnowledge(kb);
+                      chat.updateDraft({ useKnowledge: kb });
                       send(q, { useKnowledge: kb });
                     }}
                   >
@@ -752,7 +723,7 @@ export default function Ask({
                     ) && (
                       <div className="turn-notice">
                         {t.error || "本轮未完成"}
-                        <button onClick={() => setQuestion(t.question)}>
+                        <button onClick={() => chat.updateDraft({ question: t.question })}>
                           重新提问
                         </button>
                       </div>
@@ -804,7 +775,7 @@ export default function Ask({
               <Button
                 size="small"
                 disabled={chat.busy || chat.sending}
-                onClick={() => setDocumentScope(null)}
+                onClick={() => chat.updateDraft({ documentScope: null, domain: "" })}
               >
                 查询全部资料
               </Button>
@@ -838,8 +809,9 @@ export default function Ask({
                       ? "输入问题，基于公开文献查找依据…"
                       : "与本地模型交流、计算或整理文字…"
                   }
+                  disabled={!chat.ready || chat.loading || chat.sending}
                   value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
+                  onChange={(e) => chat.updateDraft({ question: e.target.value })}
                   autoSize={{ minRows: 2, maxRows: 5 }}
                   maxLength={1500}
                   onKeyDown={(e) => {
@@ -861,7 +833,7 @@ export default function Ask({
                         size="small"
                         checked={useKnowledge}
                         disabled={!chat.ready || chat.busy}
-                        onChange={setUseKnowledge}
+                        onChange={(useKnowledge) => chat.updateDraft({ useKnowledge })}
                       />
                       查知识库
                     </label>
@@ -870,7 +842,7 @@ export default function Ask({
                         aria-label="问答资料方向"
                         value={domain}
                         disabled={!chat.ready || !useKnowledge || chat.busy}
-                        onChange={setDomain}
+                        onChange={(domain) => chat.updateDraft({ domain })}
                         options={[
                           { value: "", label: "全部设备方向" },
                           ...domains.map((d) => ({
@@ -921,7 +893,7 @@ export default function Ask({
                     !chat.ready || chat.loading || !question.trim() || chat.busy
                   }
                   onClick={() => {
-                    setUseKnowledge(true);
+                    chat.updateDraft({ useKnowledge: true });
                     send(question, { useKnowledge: true, generate: false });
                   }}
                 >
@@ -983,9 +955,10 @@ export default function Ask({
             <label key={key}>
               {label}
               <Input
+                disabled={chat.loading || chat.sending}
                 value={background[key] || ""}
                 onChange={(e) =>
-                  setBackground({ ...background, [key]: e.target.value })
+                  chat.updateDraft({ background: { ...background, [key]: e.target.value } })
                 }
                 placeholder="未知可留空"
               />
@@ -1002,8 +975,9 @@ export default function Ask({
                 <Input.TextArea
                   aria-label="信号结果"
                   rows={7}
+                  disabled={chat.loading || chat.sending}
                   value={facts}
-                  onChange={(e) => setFacts(e.target.value)}
+                  onChange={(e) => chat.updateDraft({ facts: e.target.value })}
                   placeholder='{"source":"分析模块","features":[],"predictions":[]}'
                 />
               ),

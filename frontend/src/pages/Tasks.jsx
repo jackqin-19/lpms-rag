@@ -1,12 +1,50 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button, Input, Table } from "antd";
 import { date } from "../lib/catalog";
 import Icon from "../components/Icon";
+import { api } from "../lib/api";
 import { StatusTag, InfoEmpty } from "../components/common";
 const { TextArea } = Input;
+function TrackedImport({ id, jobs, openDetail, retry, retrying }) {
+  const listed = jobs.find((job) => job.id === id);
+  const [saved, setSaved] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (listed) return;
+    let active = true;
+    api("task/" + encodeURIComponent(id)).then((job) => {
+      if (active) { setSaved(job); setError(""); }
+    }).catch((failure) => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, [id, jobs, listed]);
+  const job = listed || saved;
+  const revision = job?.latest_retry?.document_id || job?.result?.id;
+  return (
+    <section className="task-next-step tracked-import" aria-label="本次导入">
+      <div>
+        <small>本次导入</small>
+        <strong>{job?.label || "正在读取任务"}</strong>
+        <div role="status">
+          {job && <StatusTag status={job.status} />}
+          {job?.status === "completed" && "整理结果已就绪，请对照原件检查。"}
+          {job?.status === "queued" && "文件已接收，正在等待整理。"}
+          {job?.status === "running" && "正在读取原件并整理检索片段。"}
+          {job?.status === "failed" && job.error}
+          {!listed && error && ("获取任务状态失败 · " + error)}
+        </div>
+      </div>
+      {revision ? (
+        <Button type="primary" onClick={() => openDetail(revision)}>检查这份资料</Button>
+      ) : job?.status === "failed" && (
+        <Button loading={retrying === job.id} onClick={() => retry(job)}>跟踪重试任务</Button>
+      )}
+    </section>
+  );
+}
 export default function Tasks({
   status,
   jobs,
+  trackedId,
   load,
   openDetail,
   setUploadOpen,
@@ -23,12 +61,14 @@ export default function Tasks({
   };
   return (
     <>
-      <div className="task-next-step">
+      {trackedId ? (
+        <TrackedImport key={trackedId} id={trackedId} jobs={jobs} openDetail={openDetail} retry={retry} retrying={retrying} />
+      ) : <div className="task-next-step">
         <strong>整理完成后，下一步做什么？</strong>
         <p>
           文件整理任务完成后，点击右侧“查看整理结果”，对照原件检查文字和片段。语义检索准备任务会在启用后自动排队。
         </p>
-      </div>
+      </div>}
       <div className="task-summary">
         {[
           ["queued", "等待处理"],

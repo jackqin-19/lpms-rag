@@ -19,16 +19,17 @@ const Retrieval = React.lazy(() => import("../pages/Retrieval"));
 const Settings = React.lazy(() => import("../pages/Settings"));
 export default function Workspace() {
   const { message, modal } = AntApp.useApp();
-  const normalizePage = () =>
-    ["overview", "ask", "library", "retrieval", "tasks", "settings"].includes(
-      location.hash.slice(2),
-    )
-      ? location.hash.slice(2)
-      : "ask";
+  const normalizePage = () => {
+    const target = location.hash.slice(2).split("?")[0];
+    return ["overview", "ask", "library", "retrieval", "tasks", "settings"].includes(target) ? target : "ask";
+  };
   const [page, setPage] = useState(normalizePage);
   const [status, setStatus] = useState(null);
   const [docs, setDocs] = useState([]);
   const [jobs, setJobs] = useState([]);
+  const readTaskId = () => location.hash.startsWith("#/tasks?")
+    ? new window.URLSearchParams(location.hash.split("?")[1]).get("id") || "" : "";
+  const [trackedId, setTrackedId] = useState(readTaskId);
   const [error, setError] = useState("");
   const [domain, setDomain] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -36,7 +37,6 @@ export default function Workspace() {
   const [uploadTarget, setUploadTarget] = useState("");
   const [editingDocument, setEditingDocument] = useState(null);
   const [savingMetadata, setSavingMetadata] = useState(false);
-  const [documentIntent, setDocumentIntent] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailUnits, setDetailUnits] = useState([]);
   const [history, setHistory] = useState(null);
@@ -56,8 +56,14 @@ export default function Workspace() {
   const [libraryState, setLibraryState] = useState("");
   const [language, setLanguage] = useState("");
   const navigate = (target) => {
-    location.hash = "/" + target;
+    location.hash = "/" + target + (target === "tasks" && trackedId ? "?id=" + encodeURIComponent(trackedId) : "");
     setPage(target);
+  };
+  const trackImport = (task) => {
+    setTrackedId(task.id);
+    setJobs((previous) => [task, ...previous.filter((item) => item.id !== task.id)]);
+    location.hash = "/tasks?id=" + encodeURIComponent(task.id);
+    setPage("tasks");
   };
   const load = async () => {
     const [s, d, j] = await Promise.all([
@@ -120,7 +126,11 @@ export default function Workspace() {
         return load().then(() => setReady(true));
       })
       .catch((e) => setError(e.message));
-    const f = () => setPage(normalizePage());
+    const f = () => {
+      const target = normalizePage();
+      setPage(target);
+      if (target === "tasks") setTrackedId(readTaskId());
+    };
     window.addEventListener("hashchange", f);
     return () => window.removeEventListener("hashchange", f);
   }, []);
@@ -187,14 +197,14 @@ export default function Workspace() {
           usage_note: v.usage_note || "",
         }),
       );
-      await api("ingest", data);
+      const task = await api("ingest", data);
       message.success("原件已接收，资料正在后台整理");
       setUploadOpen(false);
       detailSequence.current++;
       setDetail(null);
       setFiles([]);
       uploadForm.resetFields();
-      navigate("tasks");
+      trackImport(task);
       await load();
     } catch (e) {
       if (e.message) message.error(e.message);
@@ -301,6 +311,7 @@ export default function Workspace() {
   const retryIngest = async (task) => {
     try {
       const result = await api(`task/${task.id}/retry`, {});
+      trackImport(result);
       message.success(
         result.status === "completed"
           ? "已有重试结果，可直接查看"
@@ -316,14 +327,9 @@ export default function Workspace() {
       message.info("请先等待或停止当前回答，再开始本文献试问");
       return;
     }
-    chat.fresh();
+    chat.fresh({ documentScope: { id: document.id, title: document.title, version: document.version } });
     detailSequence.current++;
     setDetail(null);
-    setDocumentIntent({
-      id: document.id,
-      title: document.title,
-      version: document.version,
-    });
     navigate("ask");
   };
   const currentDocs = docs.filter((d) =>
@@ -538,8 +544,6 @@ export default function Workspace() {
                 chat={chat}
                 status={status}
                 openDetail={openDetail}
-                documentIntent={documentIntent}
-                consumeDocumentIntent={() => setDocumentIntent(null)}
                 documents={docs}
               />
             )}
@@ -583,6 +587,7 @@ export default function Workspace() {
               <Tasks
                 status={status}
                 jobs={jobs}
+                trackedId={trackedId}
                 load={load}
                 openDetail={openDetail}
                 setUploadOpen={openImport}

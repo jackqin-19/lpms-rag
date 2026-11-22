@@ -14,6 +14,9 @@ export default function useChat(ready) {
   const [trash, setTrash] = useState(false);
   const [selectedTurn, setSelectedTurn] = useState("");
   const [citation, setCitation] = useState("");
+  const [drafts, setDrafts] = useState({});
+  const [pendingDraftKey, setPendingDraftKey] = useState("");
+  const draftKey = current?.id || pendingDraftKey;
   const channel = useRef(null);
   const sequence = useRef(0);
   const currentId = useRef("");
@@ -116,7 +119,12 @@ export default function useChat(ready) {
       if (sequence.current === ticket) setLoading(false);
     }
   };
-  const fresh = () => {
+  const fresh = (initialDraft) => {
+    const key = initialDraft?.documentScope ? "document:" + initialDraft.documentScope.id : "";
+    setPendingDraftKey(key);
+    if (initialDraft) setDrafts((saved) => ({
+      ...saved, [key]: { ...saved[key], ...initialDraft, useKnowledge: true },
+    }));
     ++sequence.current;
     channel.current?.abort();
     currentId.current = "";
@@ -174,6 +182,10 @@ export default function useChat(ready) {
         const row = await api("conversations", {});
         if (sequence.current !== ticket) return false;
         id = row.id;
+        setDrafts((saved) => {
+          const { [draftKey]: pending, ...others } = saved;
+          return pending ? { ...others, [id]: pending } : saved;
+        });
         currentId.current = id;
         setCurrent(row);
         localStorage.setItem("zhiju.currentConversation", id);
@@ -183,6 +195,11 @@ export default function useChat(ready) {
         ...options,
       });
       if (sequence.current !== ticket) return false;
+      setDrafts((saved) => {
+        const next = { ...saved };
+        delete next[id];
+        return next;
+      });
       const row = {
         // The server derives the first title from this same current question.
         ...created,
@@ -241,6 +258,11 @@ export default function useChat(ready) {
   };
   const remove = async (id) => {
     await patchApi("conversations/" + id, undefined, "DELETE");
+    setDrafts((saved) => {
+      const next = { ...saved };
+      delete next[id];
+      return next;
+    });
     if (currentId.current === id) fresh();
     await refresh();
   };
@@ -267,6 +289,10 @@ export default function useChat(ready) {
     ready: ready && initialized,
     conversations,
     current,
+    draft: drafts[draftKey] || {},
+    updateDraft: (changes) => {
+      setDrafts((saved) => ({ ...saved, [draftKey]: { ...saved[draftKey], ...changes } }));
+    },
     turns,
     selected,
     loading,

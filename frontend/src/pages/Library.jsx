@@ -3,8 +3,7 @@ import { Button, Input, Select, Table, Switch } from "antd";
 import { domains, stateNames, typeNames, langNames } from "../lib/catalog";
 import Icon from "../components/Icon";
 import DocumentWorkflow from "../components/DocumentWorkflow";
-import RetrievalReadiness from "../components/RetrievalReadiness";
-import { StatusTag, FileMark, InfoEmpty } from "../components/common";
+import { FileMark, InfoEmpty } from "../components/common";
 const { TextArea } = Input;
 export default function Library({
   readyOnly, changeScope, scopeDocs, totalCount, usableCount,
@@ -36,9 +35,6 @@ export default function Library({
             <small>
               {d.version} <b>·</b> {d.filename}
             </small>
-            <small className={"coverage-label " + d.coverage?.mode}>
-              {d.coverage?.label || "处理范围未记录"}
-            </small>
           </span>
         </button>
       ),
@@ -65,43 +61,26 @@ export default function Library({
       ),
     },
     {
-      title: "检索范围",
-      dataIndex: "chunks",
-      width: 155,
-      render: (n, d) => (
-        <div className="unit-availability">
-          <strong>
-            {d.published
-              ? `可检索 ${Math.max(0, n - (d.withheld_chunks || 0))} 段`
-              : `${n} 个单元`}
-          </strong>
-          {d.published && d.withheld_chunks > 0 ? (
-            <small className="withheld-label">
-              暂停 {d.withheld_chunks} 段 · 共 {n} 段
+      title: "问答可用范围",
+      key: "availability",
+      width: 240,
+      render: (_, d) => {
+        const ready = d.retrieval_readiness;
+        const coverage = d.coverage?.mode === "selected" ? "仅收录选段" : d.coverage?.label || "处理范围未记录";
+        return (
+          <div className="unit-availability">
+            {ready?.keyword_ready ? (
+              <strong>可用于问答 · {coverage}</strong>
+            ) : (
+              <strong>{d.published ? "无可检索片段" : stateNames[d.status] || d.status} · {coverage}</strong>
+            )}
+            <small>
+              {d.published ? `可检索 ${ready?.total_chunks ?? Math.max(0, d.chunks - (d.withheld_chunks || 0))} 段` : `已整理 ${d.chunks} 段`}
+              {d.withheld_chunks > 0 && `，${d.published ? "另有" : "其中"} ${d.withheld_chunks} 段暂停`}
             </small>
-          ) : (
-            <small>{d.published ? "当前发布版本" : "未参与当前检索"}</small>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: "启用与检索状态",
-      key: "status",
-      width: 210,
-      render: (_, d) => (
-        <div className="doc-state-stack">
-          {d.published && d.chunks > 0 && d.withheld_chunks === d.chunks ? (
-            <span className="status-tag withdrawn">单元全部暂停</span>
-          ) : (
-            <StatusTag status={d.status} />
-          )}
-          {d.published &&
-            d.withheld_chunks > 0 &&
-            d.withheld_chunks < d.chunks && <small>部分单元暂停</small>}
-          <RetrievalReadiness value={d.retrieval_readiness} />
-        </div>
-      ),
+          </div>
+        );
+      },
     },
     {
       title: "",
