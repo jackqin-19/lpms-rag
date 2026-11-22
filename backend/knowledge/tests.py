@@ -255,6 +255,48 @@ class WorkspaceApiTests(TransactionTestCase):
         self.assertEqual(self.client.get('/api/document/'+row['id']).data['retrieval_readiness']['state'],'queued')
         with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)
         self.assertEqual(self.client.get('/api/document/'+row['id']).data['retrieval_readiness']['state'],'ready')
+    def test_optional_categories_and_custom_filtered_retrieval(self):
+        label = '模拟分类 A'
+        created = self.post('categories', {'label': label})
+        self.assertEqual(created.status_code, 201)
+        tag = created.data['key']
+        self.assertEqual(self.post('categories', {'label':'模拟分类 Ａ'}).status_code, 400)
+        self.assertEqual(self.post('categories', {'label':'主泵与旋转机械'}).status_code, 400)
+        self.assertIn(tag, [item['key'] for item in self.client.get('/api/categories').data])
+        row = self.add_doc(domain='valves')
+        unit = Unit.objects.get(revision_id=row['id'])
+        path = 'document/' + row['id'] + '/categories'
+        def hits(domain):
+            response = self.post('retrieve', {'question':'模拟测试原文','knowledge_filters':{'domain':domain}})
+            self.assertEqual(response.status_code, 200)
+            return {item['doc_id'] for item in response.data['evidence']}
+        self.assertEqual(hits('valves'), {row['id']})
+        self.assertEqual(self.post(path, {'previous':['valves'],'domains':[tag,'valves',tag]}).data['domains'], [tag,'valves'])
+        self.assertEqual(self.post(path, {'previous':['valves'],'domains':[]}).status_code, 409)
+        self.assertEqual(self.post(path, {'previous':[tag,'valves'],'domains':['cat_'+'f'*32]}).status_code, 400)
+        for domain in (tag, 'valves', ''):
+            self.assertEqual(hits(domain), {row['id']})
+        self.assertEqual(hits('unassigned'), set())
+        self.assertEqual(self.post(path, {'previous':[tag,'valves'],'domains':[]}).status_code, 200)
+        self.assertEqual(hits('unassigned'), {row['id']})
+        self.assertEqual(hits(''), {row['id']})
+        self.assertEqual(hits(tag), set())
+        self.assertEqual(Unit.objects.get(revision_id=row['id']).id, unit.id)
+        self.assertEqual(Revision.objects.count(), 1)
+        self.assertEqual(Revision.objects.get(pk=row['id']).status, 'published')
+        for name, tags in [('multi',[tag,'rotating']), ('blank',[])]:
+            fields = {'file':SimpleUploadedFile(name+'.txt', b'SIMULATED test source'), 'version':'SIM',
+                      'metadata':json.dumps({'domains': tags})}
+            result = self.client.post('/api/ingest', fields, format='multipart', **self.headers)
+            self.assertEqual(result.status_code, 202)
+            with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):
+                call_command('rag_worker',once=True,verbosity=0)
+            task = ProcessingTask.objects.get(pk=result.data['id'])
+            self.assertEqual(task.status, 'completed', task.error)
+            meta = Revision.objects.get(pk=task.result['id']).metadata
+            self.assertEqual(meta['domains'], tags)
+            self.assertEqual(meta['domain'], tags[0] if tags else 'unassigned')
+
     def test_expired_worker_lease_recovers_a_pending_index_job(self):
         job=ProcessingTask.objects.create(kind='reindex',label='模拟恢复任务',status='running',attempts=1,lease_until=timezone.now()-timedelta(minutes=1))
         with patch('backend.knowledge.management.commands.rag_worker.get_rag',return_value=self.rag):call_command('rag_worker',once=True,verbosity=0)

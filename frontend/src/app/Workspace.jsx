@@ -6,7 +6,8 @@ import MetadataEditor from "../components/MetadataEditor";
 import React, { useEffect, useRef, useState } from "react";
 import { App as AntApp } from "antd";
 import { Button, Input, Form, Spin, Alert, Tooltip } from "antd";
-import { domains } from "../lib/catalog";
+import CategoryDialog from "../components/CategoryDialog";
+import { domains as presets, categoryKeys, matchesCategory } from "../lib/catalog";
 import Icon from "../components/Icon";
 
 const { TextArea } = Input;
@@ -26,6 +27,8 @@ export default function Workspace() {
   const [page, setPage] = useState(normalizePage);
   const [status, setStatus] = useState(null);
   const [docs, setDocs] = useState([]);
+  const domains = (status?.directions || presets).map((d) => ({ ...d, icon: presets.find((p) => p.key === d.key)?.icon || "grid" }));
+  const [categoryDialog, setCategoryDialog] = useState(null);
   const [jobs, setJobs] = useState([]);
   const readTaskId = () => location.hash.startsWith("#/tasks?")
     ? new window.URLSearchParams(location.hash.split("?")[1]).get("id") || "" : "";
@@ -103,7 +106,7 @@ export default function Workspace() {
     if (source)
       uploadForm.setFieldsValue({
         title: source.title,
-        domain: source.metadata.domain,
+        domains: categoryKeys(source.metadata),
         language: source.metadata.language,
         material_type: source.metadata.material_type,
       });
@@ -187,7 +190,7 @@ export default function Workspace() {
               : v.material_type === "standard"
                 ? "standard"
                 : "research",
-          domain: v.domain,
+          domains: v.domains || [],
           language: v.language,
           material_type: v.material_type,
           access_status: v.access_status,
@@ -348,7 +351,7 @@ export default function Workspace() {
   ];
   const matching = candidates.filter(
     (d) =>
-      (!domain || d.metadata.domain === domain) &&
+      matchesCategory(d.metadata, domain) &&
       (!libraryState || d.status === libraryState) &&
       (!language ||
         d.metadata.language === language ||
@@ -435,7 +438,7 @@ export default function Workspace() {
               <span className={"mini-square " + d.key} />
               <span>{d.label}</span>
               <small>
-                {usableDocs.filter((doc) => doc.metadata.domain === d.key).length}
+                {usableDocs.filter((doc) => matchesCategory(doc.metadata, d.key)).length}
               </small>
             </button>
           ))}
@@ -540,7 +543,7 @@ export default function Workspace() {
             }
           >
             {page === "ask" && (
-              <Ask
+              <Ask domains={domains}
                 chat={chat}
                 status={status}
                 openDetail={openDetail}
@@ -548,20 +551,20 @@ export default function Workspace() {
               />
             )}
             {page === "overview" && status && (
-              <Overview
+              <Overview domains={domains}
                 status={status}
                 currentDocs={currentDocs}
                 jobs={jobs}
                 navigate={navigate}
-                setDomain={setDomain}
+                setDomain={(key) => { changeLibraryScope(false); setLibraryState("published"); setDomain(key); }}
                 openDetail={openDetail}
               />
             )}
             {page === "library" && status && (
-              <Library
+              <Library domains={domains} onCategories={setCategoryDialog}
                 readyOnly={readyOnly}
                 changeScope={changeLibraryScope}
-                scopeDocs={readyOnly ? usableDocs : [...newestBySource.values()]}
+                scopeDocs={candidates}
                 totalCount={newestBySource.size}
                 usableCount={usableDocs.length}
                 domain={domain}
@@ -581,7 +584,7 @@ export default function Workspace() {
               />
             )}
             {page === "retrieval" && status && (
-              <Retrieval openDetail={openDetail} />
+              <Retrieval domains={domains} openDetail={openDetail} />
             )}
             {page === "tasks" && status && (
               <Tasks
@@ -604,7 +607,7 @@ export default function Workspace() {
           )}
         </main>
       </section>
-      <ImportDrawer
+      <ImportDrawer domains={domains}
         uploadOpen={uploadOpen}
         uploading={uploading}
         setUploadOpen={setUploadOpen}
@@ -619,7 +622,7 @@ export default function Workspace() {
         changeUploadMode={changeUploadMode}
         chooseUploadTarget={chooseUploadTarget}
       />
-      <SourceDrawer
+      <SourceDrawer domains={domains} onCategories={setCategoryDialog}
         detail={detail}
         setDetail={setDetail}
         loadingDetail={loadingDetail}
@@ -635,6 +638,15 @@ export default function Workspace() {
         onEditMetadata={setEditingDocument}
         onQuestionDocument={questionDocument}
       />
+      {categoryDialog && <CategoryDialog
+        document={categoryDialog.document} domains={domains}
+        onCancel={() => setCategoryDialog(null)}
+        onSaved={async () => {
+          setCategoryDialog(null);
+          await load();
+          if (categoryDialog.document && detail?.id === categoryDialog.document.id) await openDetail(detail.id);
+        }}
+      />}
       <MetadataEditor
         document={editingDocument}
         open={!!editingDocument}

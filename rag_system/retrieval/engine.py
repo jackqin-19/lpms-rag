@@ -1,4 +1,5 @@
 """BM25 + dense retrieval. Preserve question hits when adding monitoring context."""
+from rag_system.contracts import category_keys
 import collections
 import json
 import math
@@ -79,10 +80,13 @@ class RetrievalEngine:
             row["_source"] = json.loads(row["source_metadata"])
         rows = [row for row in rows if row["_source"].get("source_kind") != "example"]
         rows = [row for row in rows if row['_unit'].get('retrieval_status')!='withheld']
-        rows = [row for row in rows if all(
-            row['_source'].get(key, 'unassigned' if key=='domain' else 'unknown') in
-            ((value,'bilingual') if key=='language' and value in ('zh','en') else (value,))
-            for key,value in context.knowledge_filters.items() if key!='document_id')]
+        domain = context.knowledge_filters.get("domain")
+        if domain:
+            rows = [row for row in rows if domain in (category_keys(row["_source"]) or ["unassigned"])]
+        language = context.knowledge_filters.get("language")
+        if language:
+            accepted = (language, "bilingual") if language in ("zh", "en") else (language,)
+            rows = [row for row in rows if row["_source"].get("language", "unknown") in accepted]
         context_lookup={(row['doc_id'],row['sequence']):row for row in rows}
         warnings = list(context.warnings)
         notices = [{"code": "monitoring_context", "message": message, "display": "warning"} for message in warnings]

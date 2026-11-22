@@ -19,7 +19,6 @@ import RawEvidenceCards from "../components/RawEvidenceCards";
 import EvidenceText from "../components/EvidenceText";
 import PanelResizeHandle from "../components/PanelResizeHandle";
 import useMediaQuery from "../lib/useMediaQuery";
-import { domains } from "../lib/catalog";
 import { turnPassages } from "../lib/citationPassages";
 
 const phases = {
@@ -40,6 +39,7 @@ function SourceAction({ turn, inspect }) {
   );
 }
 export default function Ask({
+  domains,
   chat,
   status,
   openDetail,

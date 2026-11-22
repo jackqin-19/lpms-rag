@@ -12,6 +12,7 @@ import re
 import shutil
 from itertools import groupby
 
+from rag_system.contracts import category_keys
 from rag_system.documents.source_checks import SourceIndex, attachment_mentions
 from rag_system.documents.resource_context import attach_context
 
@@ -170,6 +171,7 @@ def assemble_resources(snapshot, originals_root, reviews=None):
             'entity_type': 'knowledge_fragment' if not auxiliary else 'translation_auxiliary',
             'knowledge_role': source_role, 'role_basis': 'source_heading_or_table_structure',
             'domain': doc.get('metadata', {}).get('domain', 'unassigned'),
+            'domains': category_keys(doc.get('metadata', {})),
             'source_unit_kinds': sorted({row['metadata'].get('entity_type') or 'source_text_fragment' for row in members}),
             'subject_entities': entities, 'entity_types': sorted({source_role} | {item['type'] for item in entities}),
             'source_text_check': check, 'relations': [], 'attachment_references': [],
@@ -358,12 +360,12 @@ def write_resource_package(snapshot, originals_root, output, reviews=None):
         units = [row for row in resources if row['source_revision_id']==doc['id']]
         amount = sum(row['unique_candidate_han'] for row in ledger if row['source_revision_id']==doc['id'])
         source_rows.append({'code': doc['version'], 'title': doc['title'], 'domain': doc['metadata'].get('domain','unassigned'),
-            'language': doc['metadata'].get('language','unknown'), 'units': len(units), 'candidate_han': amount,
+            'domains': ';'.join(category_keys(doc['metadata'])), 'language': doc['metadata'].get('language','unknown'), 'units': len(units), 'candidate_han': amount,
             'original_sha256': doc['sha256'], 'review': 'pending', 'body_files': ';'.join(
                 f'knowledge/{category}/{doc["id"]}.md' for category in ('zh','references','excluded')
                 if (output/'knowledge'/category/(doc['id']+'.md')).exists())})
-    _csv(output/'review/source_register.csv', source_rows, ['code','title','domain','language','units','candidate_han','original_sha256','body_files','review'])
-    _csv(output/'review/审校总表.csv', [{'资料编号':row['code'],'资料名称':row['title'],'专业方向':row['domain'],
+    _csv(output/'review/source_register.csv', source_rows, ['code','title','domain','domains','language','units','candidate_han','original_sha256','body_files','review'])
+    _csv(output/'review/审校总表.csv', [{'资料编号':row['code'],'资料名称':row['title'],'专业方向':row['domains'] or '待分类',
         '原文语言':row['language'],'知识单元':row['units'],'中文候选字数':row['candidate_han'],
         '原件指纹':row['original_sha256'],'正文与参考文件':row['body_files'],'专业审校':'待核对，未签收'} for row in source_rows],
         ['资料编号','资料名称','专业方向','原文语言','知识单元','中文候选字数','原件指纹','正文与参考文件','专业审校'])

@@ -1,8 +1,10 @@
 from django.urls import path
 from backend.knowledge import views
-from backend.knowledge import chat
+from backend.knowledge import chat, categories
 
 urlpatterns=[
+ path('api/categories',categories.categories),
+ path('api/document/<str:document_id>/categories',categories.assign_categories),
  path('api/bootstrap',views.bootstrap),path('api/status',views.status),path('api/documents',views.documents),
  path('api/worker-health',views.worker_health),
  path('api/document/<str:document_id>',views.document),

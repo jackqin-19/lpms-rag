@@ -215,3 +215,11 @@ GET /api/document/{id}/page/{page}返回原页PNG；非法页400、原件缺失4
 模型普通文本输入的证据内部可含validation_scope逐字范围句；字段名不是引用，不要求模型工具调用。HTTP请求/响应、配置与数据库表不变；仅在明确数据来源且引用原文明示工业设备时检查工业范围漏项，失败沿用原有修复/回退。自研回答模型不需要重建现有embedding向量。 详见[本轮记录](CURATED_EXPANSION_20261122.md)。
 
 无需数据库迁移。已生成回答的stats.usage可含comparison_used_original_wording，表示修复后有一行采用同一引用的短原段。PDF图表及公式转录保留原件页，表形展示仅处理列数一致的表格单元。见[逐条证据对照与审校](EVIDENCE_REVIEW_20261122.md)。
+
+## 文献分类
+
+- `GET /api/categories` 返回含稳定 key 和 label 的分类列表。四个内置键沿用原值；`POST /api/categories` 接收 `{"label":"一回路管道"}`，成功返回 201 和新分类的 key。数据库对规范化名称建立唯一约束。启动时无需添加种子资料。
+- 上传的 `metadata.domains` 是选填的 key 数组，空数组即待分类。显式数组优先；仅有旧字段 `domain` 时按一个标签解释，旧值 unassigned 对应空列表。多选时旧接口字段 domain 返回首个标签。新客户端应优先读取 domains。
+- `POST /api/document/{id}/categories` 接收 `{"domains":["rotating","valves"],"previous":["rotating"]}`。修改指定版本的分类登记并记录变更前后键。其余版本、原件、正文、向量和启停状态保留。无须重新上传或重新发布。并发修改冲突返回 409，重新载入后再提交。
+- 提问和检索沿用 `knowledge_filters.domain`。省略或空值检索全部可检索片段，包含待分类资料。给定键匹配该版本的任一标签；unassigned 只匹配未分类资料。仍执行既有发布、暂停及语言筛选。分类用量按各方向分别计数，多标签文献在不同方向均可出现。
+- 迁移 `knowledge.0006_document_category` 新增自定义分类表。原版本的分类在读取时兼容，无须回填知识正文、重建向量或重生成旧回答。

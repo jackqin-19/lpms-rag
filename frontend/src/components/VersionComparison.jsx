@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Empty, Pagination, Select, Spin, Tag } from "antd";
 import { api } from "../lib/api";
-import { date, domains, langNames, typeNames } from "../lib/catalog";
+import { date, langNames, typeNames } from "../lib/catalog";
 
 const fieldNames = {
   title: "资料名称",
@@ -10,6 +10,7 @@ const fieldNames = {
   condition: "适用工况",
   filename: "原文件名",
   domain: "专业方向",
+  domains: "设备与监测方向",
   language: "正文语言",
   material_type: "资料类型",
   source_url: "来源链接",
@@ -24,8 +25,9 @@ const kinds = {
   removed: "删除片段",
   availability_changed: "检索状态变化",
 };
-const displayValue = (field, value) =>
+const displayValue = (field, value, domains) =>
   ({
+    domains: Array.isArray(value) && (value.map((key) => domains.find((item) => item.key === key)?.label || key).join("、") || "待分类"),
     domain: domains.find((item) => item.key === value)?.label,
     language: langNames[value],
     material_type: typeNames[value],
@@ -37,7 +39,7 @@ const displayValue = (field, value) =>
   })[field] ||
   String(value ?? "") ||
   "未填写";
-export default function VersionComparison({ document, versions = [] }) {
+export default function VersionComparison({ document, versions = [], domains }) {
   const [base, setBase] = useState("");
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -132,14 +134,14 @@ export default function VersionComparison({ document, versions = [] }) {
                 <span>基准版本</span>
                 <span>当前查看版本</span>
               </div>
-              {data.metadata_changes.map((item) => (
+              {data.metadata_changes.filter((change) => change.field !== "domain" || !data.metadata_changes.some((c) => c.field === "domains")).map((item) => (
                 <div key={item.field}>
                   <strong>{fieldNames[item.field] || item.field}</strong>
                   <span className="before-value">
-                    {displayValue(item.field, item.before)}
+                    {displayValue(item.field, item.before, domains)}
                   </span>
                   <span className="after-value">
-                    {displayValue(item.field, item.after)}
+                    {displayValue(item.field, item.after, domains)}
                   </span>
                 </div>
               ))}

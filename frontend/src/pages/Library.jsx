@@ -1,12 +1,12 @@
 import React from "react";
 import { Button, Input, Select, Table, Switch } from "antd";
-import { domains, stateNames, typeNames, langNames } from "../lib/catalog";
+import { categoryLabel, matchesCategory, stateNames, typeNames, langNames } from "../lib/catalog";
 import Icon from "../components/Icon";
 import DocumentWorkflow from "../components/DocumentWorkflow";
 import { FileMark, InfoEmpty } from "../components/common";
 const { TextArea } = Input;
 export default function Library({
-  readyOnly, changeScope, scopeDocs, totalCount, usableCount,
+  domains, onCategories, readyOnly, changeScope, scopeDocs, totalCount, usableCount,
   domain,
   setDomain,
   status,
@@ -44,9 +44,10 @@ export default function Library({
       key: "domain",
       width: 130,
       render: (_, d) => (
-        <span className="domain-label">
-          {domains.find((x) => x.key === d.metadata.domain)?.label || "待归类"}
-        </span>
+        <button className="category-edit" title="修改分类" aria-label={"修改分类：" + d.title}
+          onClick={() => onCategories({ document: d })}>
+          {categoryLabel(d.metadata, domains)} <Icon name="chevron" size={12} />
+        </button>
       ),
     },
     {
@@ -106,14 +107,14 @@ export default function Library({
         </div>
         <small>{readyOnly ? "已发布且有可检索片段" : `按资料去重 · ${status.pending_review} 个版本待检查`}</small>
       </div>
-      <div className="library-tabs">
+      <div className="library-tabs category-tabs">
         <button
           className={!domain ? "selected" : ""}
           onClick={() => setDomain("")}
         >
           全部方向
         </button>
-        {domains.map((d) => (
+        {[...domains, { key: "unassigned", label: "待分类" }].map((d) => (
           <button
             key={d.key}
             className={domain === d.key ? "selected" : ""}
@@ -121,12 +122,13 @@ export default function Library({
           >
             {d.label}
             <span>
-              {scopeDocs.filter((doc) => doc.metadata.domain === d.key).length}
+              {new Set(scopeDocs.filter((doc) => matchesCategory(doc.metadata, d.key)).map((doc) => showHistory ? doc.id : doc.source_id || doc.id)).size}
             </span>
           </button>
         ))}
       </div>
       <div className="library-toolbar">
+        <Button icon={<Icon name="plus" size={14} />} onClick={() => onCategories({})}>新增分类</Button>
         <Input
           prefix={<Icon name="search" size={17} />}
           placeholder="搜索资料名称、公开号或文件名"

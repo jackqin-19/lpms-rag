@@ -1,5 +1,5 @@
 """Validated contracts shared by HTTP, service calls and future integration adapters."""
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -68,9 +68,26 @@ class AskRequest(Contract):
     knowledge_filters: 'KnowledgeFilters' = Field(default_factory=lambda: KnowledgeFilters())
 
 
+CategoryKey = Annotated[str, Field(pattern=r"^(loose_parts|rotating|valves|other_primary|cat_[a-f0-9]{32})$")]
+SingleDomain = CategoryKey | Literal["unassigned"]
+CategoryList = Annotated[list[CategoryKey], Field(max_length=100)]
+
+
+def category_keys(metadata):
+    if metadata.get("domains") is not None:
+        return metadata["domains"]
+    legacy = metadata.get("domain")
+    return [legacy] if legacy and legacy != "unassigned" else []
+
+
+def category_metadata(keys):
+    keys = list(dict.fromkeys(keys))
+    return {"domains": keys, "domain": keys[0] if keys else "unassigned"}
+
+
 class KnowledgeFilters(Contract):
     document_id: str = Field(default='', max_length=100)
-    domain: Literal['', 'loose_parts', 'rotating', 'valves', 'other_primary', 'unassigned'] = ''
+    domain: SingleDomain | Literal[""] = ""
     language: Literal['', 'zh', 'en', 'bilingual', 'unknown'] = ''
 
 AskRequest.model_rebuild()
@@ -86,7 +103,15 @@ class SourceMetadata(Contract):
     applicability_status: Literal["unknown", "reference_only", "confirmed"] = "unknown"
     scope: str = Field(default="", max_length=1200)
     usage_note: str = Field(default="", max_length=600)
-    domain: Literal['loose_parts', 'rotating', 'valves', 'other_primary', 'unassigned'] = 'unassigned'
+    domain: SingleDomain = "unassigned"
+    domains: CategoryList | None = None
+
+    @model_validator(mode="after")
+    def align_categories(self):
+        if self.domains is not None:
+            self.domains = list(dict.fromkeys(self.domains))
+            self.domain = self.domains[0] if self.domains else "unassigned"
+        return self
     language: Literal['zh', 'en', 'bilingual', 'unknown'] = 'unknown'
     material_type: Literal['literature', 'patent', 'design_report', 'book', 'standard', 'manual', 'case_report', 'reference'] = 'reference'
     access_status: Literal['publicly_available', 'authorized', 'unconfirmed'] = 'unconfirmed'
@@ -132,7 +157,7 @@ class MetadataEditRequest(Contract):
     version: str | None = Field(default=None, min_length=1, max_length=120)
     equipment: str | None = Field(default=None, max_length=120)
     condition: str | None = Field(default=None, max_length=120)
-    domain: Literal['loose_parts','rotating','valves','other_primary','unassigned'] | None = None
+    domain: SingleDomain | None = None
     language: Literal['zh','en','bilingual','unknown'] | None = None
     material_type: Literal['literature','patent','design_report','book','standard','manual','case_report','reference'] | None = None
     source_url: str | None = Field(default=None, max_length=2000)
@@ -141,6 +166,15 @@ class MetadataEditRequest(Contract):
     usage_note: str | None = Field(default=None, max_length=600)
     access_status: Literal['publicly_available','authorized','unconfirmed'] | None = None
     note: str = Field(default='', max_length=600)
+
+
+class CategoryAssignment(Contract):
+    domains: CategoryList
+    previous: CategoryList
+
+
+class CategoryName(Contract):
+    label: str = Field(min_length=1, max_length=60)
 
 
 class CompareRequest(Contract):

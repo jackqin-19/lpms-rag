@@ -14,9 +14,17 @@ def edit_metadata(rag, revision_id, edit):
     current=Revision.objects.select_related('source').filter(pk=revision_id).first()
     if not current:raise NotFound('资料版本不存在')
     Source.objects.select_for_update().get(pk=current.source_id)
+    current.refresh_from_db()
     if current.source.revisions.order_by('-sequence').first().id!=current.id:
         raise ValidationError('已有较新版本，请打开最新处理版本后修改登记信息')
     changes=edit.model_dump(exclude_none=True);note=changes.pop('note','')
+    if 'domain' in changes:
+        from backend.knowledge.categories import validate_categories
+        from rag_system.contracts import category_metadata
+        tags = category_metadata([] if changes['domain']=='unassigned' else [changes['domain']])
+        validate_categories(tags['domains'])
+        if 'domains' in current.metadata or current.metadata.get('domain') != changes['domain']:
+            changes.update(tags)
     direct={'title','version','equipment','condition'}
     metadata=copy.deepcopy(current.metadata)
     values={key:getattr(current,key) for key in direct}

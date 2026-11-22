@@ -14,6 +14,16 @@ export const domains = [
     icon: "grid",
   },
 ];
+export function categoryKeys(metadata) {
+  return metadata.domains ?? (metadata.domain && metadata.domain !== "unassigned" ? [metadata.domain] : []);
+}
+export function matchesCategory(metadata, key) {
+  const tags = categoryKeys(metadata);
+  return !key || (key === "unassigned" ? !tags.length : tags.includes(key));
+}
+export function categoryLabel(metadata, catalog) {
+  return categoryKeys(metadata).map((key) => catalog.find((item) => item.key === key)?.label || key).join("、") || "待分类";
+}
 export const stateNames = {
   draft: "待检查",
   published: "已启用",

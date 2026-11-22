@@ -8,7 +8,7 @@ import {
   Collapse,
   Tooltip,
 } from "antd";
-import { domains, langNames, date } from "../lib/catalog";
+import { categoryLabel, langNames, date } from "../lib/catalog";
 import Icon from "./Icon";
 import { StatusTag, FileMark } from "./common";
 import DocumentReader, { pauseReason } from "./DocumentReader";
@@ -17,7 +17,7 @@ import VersionComparison from "./VersionComparison";
 import DocumentTabs from "./DocumentTabs";
 
 export default function SourceDrawer({
-  detail,
+  domains, onCategories, detail,
   setDetail,
   loadingDetail,
   detailUnits,
@@ -95,8 +95,7 @@ export default function SourceDrawer({
             <div className="source-chips">
               <Tag>{detail.version}</Tag>
               <Tag>
-                {domains.find((d) => d.key === detail.metadata.domain)?.label ||
-                  "待归类"}
+                {categoryLabel(detail.metadata, domains)}
               </Tag>
               <Tag>{langNames[detail.metadata.language] || "待登记"}</Tag>
             </div>
@@ -113,6 +112,7 @@ export default function SourceDrawer({
                 <Icon name="upload" size={15} />
                 导出检索片段
               </a>
+              <Button type="link" onClick={() => onCategories({ document: detail })}>修改分类</Button>
               <Button type="link" onClick={() => onUploadVersion(detail)}>
                 上传新版
               </Button>
@@ -331,7 +331,7 @@ export default function SourceDrawer({
                   key: "compare",
                   label: "版本对比",
                   children: (
-                    <VersionComparison
+                    <VersionComparison domains={domains}
                       document={detail}
                       versions={history?.versions || []}
                     />
@@ -390,6 +390,7 @@ export default function SourceDrawer({
                                 legacy_migrated: "历史数据迁入",
                                 postgresql_migrated: "迁入PostgreSQL",
                                 resource_review_synced: "资源核对结果已同步",
+                                categories_changed: "调整文献分类",
                                 metadata_edited:
                                   "登记信息已修正，生成待检查版本",
                               }[e.action] || e.action}

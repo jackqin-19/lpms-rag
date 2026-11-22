@@ -39,7 +39,7 @@ class KnowledgeService:
             raise ValueError("请填写资料版本")
         if published:
             raise ValueError("资料必须先导入、核对，再单独发布；不支持绕过核对自动发布")
-        metadata = SourceMetadata.model_validate(metadata or {}).model_dump()
+        metadata = SourceMetadata.model_validate(metadata or {}).model_dump(exclude_none=True)
         if source_id and new_source:
             raise ValueError('新增资料和更新已有资料不能同时选择')
         parsed = parse_document(filename, raw)
@@ -76,7 +76,7 @@ class KnowledgeService:
             location = unit.get("location") or f'PDF第{unit.get("pdf_page", "未知")}页 · 条款{unit.get("clause", "未知")}'
             prepared.append({"content": unit["content"], "heading": unit.get("heading", source["title"]),
                              "location": location, "metadata": metadata})
-        metadata = {key: source[key] for key in ("code", "date", "notice_url", "download_url", "publisher", "scope", "collection", "usage_note", "domain", "language", "material_type", "access_status") if key in source}
+        metadata = {key: source[key] for key in ("code", "date", "notice_url", "download_url", "publisher", "scope", "collection", "usage_note", "domain", "domains", "language", "material_type", "access_status") if key in source}
         metadata["source_kind"] = source.get("source_kind", "public_notice" if "通报" in source.get("collection", "") else "reference")
         metadata["applicability_status"] = "unknown"
         return self.repository.create_revision(Path(source["original_path"]).name, raw, source["title"], source["code"],

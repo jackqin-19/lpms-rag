@@ -1,8 +1,9 @@
 import React from "react";
-import { domains, typeNames, langNames } from "../lib/catalog";
+import { typeNames, langNames } from "../lib/catalog";
 import { StatusTag, FileMark } from "../components/common";
 import Icon from "../components/Icon";
 export default function Overview({
+  domains,
   status,
   currentDocs,
   jobs,
@@ -65,7 +66,7 @@ export default function Overview({
         <section className="panel domain-overview">
           <div className="section-title">
             <h2>专业资料覆盖</h2>
-            <span>4 个设备方向</span>
+            <span>{domains.length} 个分类</span>
           </div>
           <div className="domain-table-head">
             <span>设备方向</span>

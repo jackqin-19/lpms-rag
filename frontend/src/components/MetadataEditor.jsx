@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { Modal, Form, Input, Select, Collapse } from "antd";
-import { domains, typeNames } from "../lib/catalog";
+import { typeNames } from "../lib/catalog";
 
 export default function MetadataEditor({
   document,
@@ -17,7 +17,6 @@ export default function MetadataEditor({
     form.setFieldsValue({
       title: document.title,
       version: document.version,
-      domain: metadata.domain || "unassigned",
       language: metadata.language || "unknown",
       material_type: metadata.material_type || "reference",
       source_url: metadata.source_url || "",
@@ -71,17 +70,6 @@ export default function MetadataEditor({
             rules={[{ required: true, message: "请填写版本标识" }]}
           >
             <Input maxLength={120} />
-          </Form.Item>
-          <Form.Item name="domain" label="专业方向">
-            <Select
-              options={[
-                ...domains.map((item) => ({
-                  value: item.key,
-                  label: item.label,
-                })),
-                { value: "unassigned", label: "待归类" },
-              ]}
-            />
           </Form.Item>
           <Form.Item name="language" label="正文语言">
             <Select
@@ -146,7 +134,7 @@ export default function MetadataEditor({
           ]}
         />
         <Form.Item name="note" label="本次修改说明（选填）">
-          <Input maxLength={600} placeholder="例如：修正来源链接及资料分类" />
+          <Input maxLength={600} placeholder="例如：修正来源链接" />
         </Form.Item>
       </Form>
     </Modal>

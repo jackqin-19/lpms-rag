@@ -3451,3 +3451,8 @@ svg {
 .evidence-table .matched-source-row[data-citation-row="target"] td:first-child { box-shadow: inset 3px 0 #a36b16; }
 .other-source-results { margin-top: 16px; border-top: 1px solid #dce5df; }
 .other-source-results summary { padding: 14px 4px; cursor: pointer; color: #45655b; font-size: 13px; font-weight: 600; }
+
+.category-edit { border: 0; background: transparent; font: inherit; color: #266d60; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.category-edit:hover { text-decoration: underline; }
+.sidebar-scope { overflow-y: auto; min-height: 0; }
+.category-tabs button { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }

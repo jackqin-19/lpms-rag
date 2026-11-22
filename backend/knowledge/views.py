@@ -21,12 +21,8 @@ from backend.knowledge.models import ProcessingTask, Revision, Source, Unit, Wor
 from backend.knowledge.service import get_rag
 from backend.knowledge.document_presentation import decorate_documents, reading_blocks
 
-DOMAINS = [
-    {'key':'loose_parts','label':'松脱部件','subtitle':'一回路松脱部件状态监测与故障诊断','keywords':['Loose parts monitoring','Impact localization','Acoustic emission']},
-    {'key':'rotating','label':'主泵与旋转机械','subtitle':'主泵及其他旋转机械状态监测与故障诊断','keywords':['Reactor coolant pump','Rotating machinery','Condition monitoring']},
-    {'key':'valves','label':'关键阀门','subtitle':'一回路关键阀门状态监测与故障诊断','keywords':['Valve diagnostics','Acoustic monitoring','Actuator condition']},
-    {'key':'other_primary','label':'其他关键设备','subtitle':'一回路其他关键设备状态监测与故障诊断','keywords':['Primary circuit','Equipment diagnostics','Structural health monitoring']},
-]
+from backend.knowledge.categories import catalog, validate_categories
+from rag_system.contracts import category_keys
 
 def task_data(row):
     retries=list(row.retries.all());latest=max(retries,key=lambda item:item.created_at) if retries else None
@@ -41,7 +37,7 @@ def existing_document(document_id):
 @ensure_csrf_cookie
 @api_view(['GET'])
 def bootstrap(request):
-    return Response({'csrf_token':get_token(request),'domains':DOMAINS,'workspace':'一回路设备知识平台','local_only':True})
+    return Response({'csrf_token':get_token(request),'domains':catalog(),'workspace':'一回路设备知识平台','local_only':True})
 
 @api_view(['GET'])
 def status(request):
@@ -51,8 +47,8 @@ def status(request):
     alive=bool(worker and worker.heartbeat>timezone.now()-timedelta(seconds=20))
     documents=rag.documents();live=[d for d in documents if d['published']]
     directions=[]
-    for direction in DOMAINS:
-        docs=[d for d in documents if d['metadata'].get('domain')==direction['key']]
+    for direction in catalog():
+        docs=[d for d in documents if direction['key'] in category_keys(d['metadata'])]
         published=[d for d in docs if d['published']]
         directions.append({**direction,'documents':len({d['source_id'] for d in docs}),
             'drafts':sum(d['status']=='draft' for d in docs),
@@ -100,6 +96,8 @@ def compare_document(request, document_id):
     changed=[{'field':key,'before':base.get(key),'after':target.get(key)} for key in fields if base.get(key)!=target.get(key)]
     changed.extend({'field':key,'before':base['metadata'].get(key,''),'after':target['metadata'].get(key,'')} for key in metadata_fields
                    if base['metadata'].get(key,'')!=target['metadata'].get(key,''))
+    if category_keys(base['metadata']) != category_keys(target['metadata']):
+        changed.append({'field':'domains','before':category_keys(base['metadata']),'after':category_keys(target['metadata'])})
     start=(contract.page-1)*contract.page_size
     return Response({'base':{key:base[key] for key in ('id','version','filename')},'target':{key:target[key] for key in ('id','version','filename')},
                      'summary':summary,'metadata_changes':changed,'rows':rows[start:start+contract.page_size],'total':len(rows),'page':contract.page,
@@ -205,7 +203,8 @@ def ingest(request):
         data=dict(serializer.validated_data);file=data.pop('file');raw=file.read()
         filename=Path(file.name.replace('\\','/')).name
         metadata=data.pop('metadata')
-    metadata=SourceMetadata.model_validate(metadata).model_dump()
+    metadata=SourceMetadata.model_validate(metadata).model_dump(exclude_none=True)
+    validate_categories(category_keys(metadata))
     source_id=data.get('source_id')
     if source_id and data.get('new_source'):raise ValueError('新增资料和更新已有资料不能同时选择')
     if source_id and not Source.objects.filter(pk=source_id).exists():raise ValueError('待更新资料不存在，请重新选择')

@@ -10,13 +10,13 @@ import {
   Alert,
   Radio,
 } from "antd";
-import { domains, typeNames } from "../lib/catalog";
+import { typeNames } from "../lib/catalog";
 import Icon from "./Icon";
 
 const { TextArea } = Input;
 
 export default function ImportDrawer({
-  uploadOpen,
+  domains, uploadOpen,
   uploading,
   setUploadOpen,
   importFile,
@@ -178,12 +178,11 @@ export default function ImportDrawer({
         </Form.Item>
         <div className="form-two">
           <Form.Item
-            name="domain"
-            label="专业方向"
-            rules={[{ required: true, message: "请选择这份资料的专业方向" }]}
+            name="domains"
+            label="设备与监测方向（选填）"
           >
             <Select
-              placeholder="请选择专业方向"
+              mode="multiple" allowClear optionFilterProp="label" placeholder="可多选或暂不分类"
               options={domains.map((d) => ({ value: d.key, label: d.label }))}
             />
           </Form.Item>

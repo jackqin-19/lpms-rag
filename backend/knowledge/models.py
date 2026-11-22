@@ -5,6 +5,12 @@ from django.db.models import Q
 def new_id():
     return uuid.uuid4().hex
 
+class DocumentCategory(models.Model):
+    key = models.CharField(max_length=40, primary_key=True)
+    label = models.CharField(max_length=60)
+    normalized_label = models.CharField(max_length=180, unique=True)
+
+
 class Source(models.Model):
     id = models.CharField(primary_key=True, max_length=40)
     filename = models.CharField(max_length=240, unique=True)

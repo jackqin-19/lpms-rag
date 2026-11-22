@@ -1,9 +1,8 @@
 import React, { useState } from "react";
 import { Button, Input, Select, Alert, Spin } from "antd";
 import { api } from "../lib/api";
-import { domains } from "../lib/catalog";
 import Icon from "../components/Icon";
-export default function Retrieval({ openDetail }) {
+export default function Retrieval({ domains, openDetail }) {
   const [question, setQuestion] = useState("");
   const [domain, setDomain] = useState("");
   const [loading, setLoading] = useState(false);
