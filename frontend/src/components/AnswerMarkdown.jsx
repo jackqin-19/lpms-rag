@@ -31,7 +31,13 @@ export default function AnswerMarkdown({
             href?.startsWith("#cite-") ? (
               <button
                 className="inline-citation"
-                onClick={() => onCitation?.(href.slice(6))}
+                data-citation={href.slice(6)}
+                onClick={(event) => {
+                  const button = event.currentTarget;
+                  const same = [...button.closest(".answer-markdown").querySelectorAll("button[data-citation]")]
+                    .filter((other) => other.dataset.citation === button.dataset.citation);
+                  onCitation?.(button.dataset.citation, same.indexOf(button));
+                }}
               >
                 {children}
               </button>

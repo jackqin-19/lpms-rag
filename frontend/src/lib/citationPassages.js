@@ -16,3 +16,10 @@ export function citationPassages(answer, evidence) {
   }
   return passages;
 }
+
+export function turnPassages(turn) {
+  if (turn?.status !== "completed" || turn.generate === false || turn.result?.mode === "原文摘录") return null;
+  const retained = turn.result?.stats?.usage?.answer_partial_fallback?.retained_text_chars;
+  const text = turn.answer || "";
+  return citationPassages(retained == null ? text : Array.from(text).slice(0, retained).join(""), turn.result?.evidence || []);
+}

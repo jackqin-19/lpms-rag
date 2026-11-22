@@ -20,7 +20,7 @@ import EvidenceText from "../components/EvidenceText";
 import PanelResizeHandle from "../components/PanelResizeHandle";
 import useMediaQuery from "../lib/useMediaQuery";
 import { domains } from "../lib/catalog";
-import { citationPassages } from "../lib/citationPassages";
+import { turnPassages } from "../lib/citationPassages";
 
 const phases = {
   waiting: "等待本地模型",
@@ -28,6 +28,17 @@ const phases = {
   evidence: "已找到原文",
   generating: "正在生成 · 引用待检查",
 };
+function SourceAction({ turn, inspect }) {
+  const count = turn.result?.evidence?.length;
+  if (!count) return null;
+  const passages = turnPassages(turn);
+  return (
+    <button onClick={() => inspect(turn.id, passages?.keys().next().value)}>
+      <Icon name="book" size={14} />
+      {passages ? `引用 ${passages.size} 段 · 查看原文` : `取回 ${count} 段原文`}
+    </button>
+  );
+}
 export default function Ask({
   chat,
   status,
@@ -54,12 +65,13 @@ export default function Ask({
     nearBottom = useRef(true);
   const selected = chat.selected;
   const evidence = selected?.result?.evidence || selected?.draftEvidence || [];
-  const hasFinalAnswer = selected?.status === "completed" && selected.generate !== false &&
-    selected.result?.mode !== "原文摘录" && Boolean(selected.answer);
-  const retained = selected?.result?.stats?.usage?.answer_partial_fallback?.retained_text_chars;
-  const passages = citationPassages(hasFinalAnswer
-    ? Array.from(selected.answer).slice(0, retained).join("")
-    : "", evidence);
+  const answerPassages = turnPassages(selected);
+  const hasFinalAnswer = answerPassages !== null;
+  const passages = answerPassages || new Map();
+  const primaryEvidence = hasFinalAnswer ? evidence.filter((e) => passages.has(e.citation)) : evidence;
+  const otherEvidence = hasFinalAnswer ? evidence.filter((e) => !passages.has(e.citation)) : [];
+  const otherSelected = otherEvidence.some((e) => e.citation === chat.citation);
+  const [focus, setFocus] = useState({ occurrence: 0 });
   const isGeneral = selected ? selected.use_knowledge === false : !useKnowledge;
   useEffect(() => {
     if (!desktopHistory) setConversationsOpen(false);
@@ -104,14 +116,16 @@ export default function Ask({
     consumeDocumentIntent();
   }, [documentIntent]);
   useEffect(() => {
-    if (chat.citation && sourcesOpen)
-      document
-        .getElementById(
-          (desktopSources ? "source-" : "drawer-source-") + chat.citation,
-        )
-        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [chat.citation, selected?.id, sourcesOpen, desktopSources]);
-  const inspectSources = (turnId, citation) => {
+    if (!chat.citation || !sourcesOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      const article = document.getElementById((desktopSources ? "source-" : "drawer-source-") + chat.citation);
+      const target = article?.querySelector('[data-citation-row="target"]') || article;
+      target?.scrollIntoView({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [chat.citation, selected?.id, sourcesOpen, desktopSources, focus]);
+  const inspectSources = (turnId, citation, occurrence = 0) => {
+    setFocus({ occurrence });
     chat.select(turnId, citation);
     setSourcesOpen(true);
   };
@@ -212,6 +226,56 @@ export default function Ask({
     link.click();
     URL.revokeObjectURL(url);
   };
+  const renderSource = (e, prefix) => (
+    <article
+      id={prefix + "source-" + e.citation}
+      key={e.citation}
+      className={
+        "source-passage " +
+        (chat.citation === e.citation ? "selected" : "")
+      }
+    >
+      <div className="source-passage-label">
+        <span>{e.citation}</span>
+        <small>{hasFinalAnswer && (passages.has(e.citation) ? "回答已引用 · " : "仅检索到 · ")}{e.version}</small>
+      </div>
+      <button
+        className="source-title"
+        onClick={() => openDetail(e.doc_id)}
+      >
+        {e.title}
+        <Icon name="arrow" size={14} />
+      </button>
+      <div className="source-location">{e.location}</div>
+      {selected?.generate !== false && (
+        <>
+          {passages.has(e.citation) && (
+            <details className="citation-comparison" key={selected.id + e.citation + (chat.citation === e.citation)} open={chat.citation === e.citation}>
+              <summary>回答中引用此段的文字</summary>
+              {passages.get(e.citation).map((excerpt, index) => <p key={index}>{excerpt}</p>)}
+            </details>
+          )}
+          <EvidenceText item={e} excerpts={passages.get(e.citation)} occurrence={chat.citation === e.citation ? focus.occurrence : -1} />
+          {e.unit_metadata?.context_included && (
+            <div className="source-location">
+              已合并必要原文上下文，出处分别保留
+            </div>
+          )}
+          <SourcePageLinks evidence={e} />
+        </>
+      )}
+      <div className="source-actions">
+        <button onClick={() => openDetail(e.doc_id)}>查看资料</button>
+        <a
+          href={"/api/original/" + e.doc_id}
+          target="_blank"
+          rel="noreferrer"
+        >
+          打开原件 <Icon name="link" size={12} />
+        </a>
+      </div>
+    </article>
+  );
   const sourcePanel = (prefix = "") => (
     <>
       {!prefix && (
@@ -219,7 +283,7 @@ export default function Ask({
           <div>
             <Icon name="book" size={17} />
             <strong>引用与原文</strong>
-            <span className="count-badge">{evidence.length}</span>
+            <span className="count-badge">{hasFinalAnswer ? `引用 ${passages.size}` : `取回 ${evidence.length}`}</span>
             <button
               className="panel-close"
               aria-label="收起引用与原文"
@@ -252,56 +316,13 @@ export default function Ask({
                 ? `回答标注了 ${passages.size} 段，共取回 ${evidence.length} 段。可逐段对照回答和原文。`
                 : "公开参考资料 · 工程适用性需结合实际条件核对"}
           </div>
-          {evidence.map((e) => (
-            <article
-              id={prefix + "source-" + e.citation}
-              key={e.citation}
-              className={
-                "source-passage " +
-                (chat.citation === e.citation ? "selected" : "")
-              }
-            >
-              <div className="source-passage-label">
-                <span>{e.citation}</span>
-                <small>{hasFinalAnswer && (passages.has(e.citation) ? "回答已引用 · " : "仅检索到 · ")}{e.version}</small>
-              </div>
-              <button
-                className="source-title"
-                onClick={() => openDetail(e.doc_id)}
-              >
-                {e.title}
-                <Icon name="arrow" size={14} />
-              </button>
-              <div className="source-location">{e.location}</div>
-              {selected?.generate !== false && (
-                <>
-                  {passages.has(e.citation) && (
-                    <details className="citation-comparison" key={selected.id + e.citation + (chat.citation === e.citation)} open={chat.citation === e.citation}>
-                      <summary>回答中引用此段的文字</summary>
-                      {passages.get(e.citation).map((excerpt, index) => <p key={index}>{excerpt}</p>)}
-                    </details>
-                  )}
-                  <EvidenceText item={e} />
-                  {e.unit_metadata?.context_included && (
-                    <div className="source-location">
-                      已合并必要原文上下文，出处分别保留
-                    </div>
-                  )}
-                  <SourcePageLinks evidence={e} />
-                </>
-              )}
-              <div className="source-actions">
-                <button onClick={() => openDetail(e.doc_id)}>查看资料</button>
-                <a
-                  href={"/api/original/" + e.doc_id}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  打开原件 <Icon name="link" size={12} />
-                </a>
-              </div>
-            </article>
-          ))}
+          {primaryEvidence.map((e) => renderSource(e, prefix))}
+          {otherEvidence.length > 0 && (
+            <details className="other-source-results" key={selected.id + String(otherSelected)} open={otherSelected}>
+              <summary>其他检索结果（{otherEvidence.length}）</summary>
+              {otherEvidence.map((e) => renderSource(e, prefix))}
+            </details>
+          )}
         </div>
       ) : (
         <div className="evidence-empty">
@@ -555,7 +576,7 @@ export default function Ask({
               onClick={() => setSourcesOpen(!sourcesOpen)}
               icon={<Icon name="book" size={15} />}
             >
-              引用与原文 {evidence.length}
+              引用与原文
             </Button>
           </div>
         </div>
@@ -703,8 +724,8 @@ export default function Ask({
                             ? t.result?.evidence || []
                             : []
                         }
-                        onCitation={(ref) => {
-                          inspectSources(t.id, ref);
+                        onCitation={(ref, occurrence) => {
+                          inspectSources(t.id, ref, occurrence);
                         }}
                       />
                     ) : (
@@ -754,14 +775,7 @@ export default function Ask({
                               <Icon name="copy" size={14} />
                             </button>
                           </Tooltip>
-                          <button
-                            onClick={() => {
-                              inspectSources(t.id);
-                            }}
-                          >
-                            <Icon name="book" size={14} />
-                            {t.result?.evidence?.length || 0} 段原文
-                          </button>
+                          <SourceAction turn={t} inspect={inspectSources} />
                           <span>
                             {t.result?.stats?.elapsed_seconds}s ·{" "}
                             {t.result?.mode}
@@ -934,6 +948,7 @@ export default function Ask({
         className="mobile-sources"
         title="引用与原文"
         open={sourcesOpen && !desktopSources}
+        afterOpenChange={(open) => { if (open && chat.citation) setFocus((current) => ({ ...current })); }}
         onClose={() => setSourcesOpen(false)}
         width={460}
       >

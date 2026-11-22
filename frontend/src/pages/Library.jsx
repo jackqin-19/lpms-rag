@@ -7,6 +7,7 @@ import RetrievalReadiness from "../components/RetrievalReadiness";
 import { StatusTag, FileMark, InfoEmpty } from "../components/common";
 const { TextArea } = Input;
 export default function Library({
+  readyOnly, changeScope, scopeDocs, totalCount, usableCount,
   domain,
   setDomain,
   status,
@@ -120,20 +121,18 @@ export default function Library({
     <section className="panel library-panel">
       <DocumentWorkflow />
       <div className="library-scope-summary">
-        <strong>共 {status.documents} 份资料</strong>
-        <span>
-          <i className="tiny-dot" />
-          {status.published} 份可检索
-        </span>
-        <span>{status.pending_review} 个版本待检查</span>
-        <small>数量包含草稿，检索使用已发布版本。</small>
+        <div className="library-scope-controls" role="group" aria-label="资料范围">
+          <button aria-pressed={!readyOnly} onClick={() => changeScope(false)}>全部资料 <b>{totalCount}</b></button>
+          <button aria-pressed={readyOnly} onClick={() => changeScope(true)}>可用于问答 <b>{usableCount}</b></button>
+        </div>
+        <small>{readyOnly ? "已发布且有可检索片段" : `按资料去重 · ${status.pending_review} 个版本待检查`}</small>
       </div>
       <div className="library-tabs">
         <button
           className={!domain ? "selected" : ""}
           onClick={() => setDomain("")}
         >
-          全部资料 <span>{status?.documents || 0}</span>
+          全部方向
         </button>
         {domains.map((d) => (
           <button
@@ -143,7 +142,7 @@ export default function Library({
           >
             {d.label}
             <span>
-              {status?.directions.find((x) => x.key === d.key)?.documents || 0}
+              {scopeDocs.filter((doc) => doc.metadata.domain === d.key).length}
             </span>
           </button>
         ))}
@@ -156,7 +155,7 @@ export default function Library({
           onChange={(e) => setSearch(e.target.value)}
           allowClear
         />
-        <Select
+        {!readyOnly && <Select
           value={libraryState}
           aria-label="资料状态"
           onChange={(value) => {
@@ -171,7 +170,7 @@ export default function Library({
               label,
             })),
           ]}
-        />
+        />}
         <Select
           value={language}
           aria-label="正文语言"
@@ -183,14 +182,14 @@ export default function Library({
             { value: "bilingual", label: "中英双语" },
           ]}
         />
-        <label className="history-switch">
+        {!readyOnly && <label className="history-switch">
           <Switch
             size="small"
             checked={showHistory}
             onChange={setShowHistory}
           />
-          包含旧版和已停用
-        </label>
+          展开全部版本
+        </label>}
       </div>
       <Table
         rowKey="id"
@@ -201,7 +200,7 @@ export default function Library({
             ? {
                 pageSize: 12,
                 showSizeChanger: false,
-                showTotal: (total) => `当前筛选共 ${total} 个版本`,
+                showTotal: (total) => `当前筛选共 ${total} ${showHistory ? "个版本" : "份资料"}`,
               }
             : false
         }
@@ -225,7 +224,7 @@ export default function Library({
         }}
       />
       <div className="table-footer">
-        <span>{filtered.length} 个资料版本 · 原件和历史版本可追溯</span>
+        <span>{filtered.length} {showHistory ? "个资料版本" : "份资料"} · 原件和历史版本可追溯</span>
         <span>
           <i className="tiny-dot" />
           仅已发布版本参与检索

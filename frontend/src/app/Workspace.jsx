@@ -52,6 +52,7 @@ export default function Workspace() {
   const chat = useChat(ready);
   const [search, setSearch] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [readyOnly, setReadyOnly] = useState(false);
   const [libraryState, setLibraryState] = useState("");
   const [language, setLanguage] = useState("");
   const navigate = (target) => {
@@ -328,9 +329,19 @@ export default function Workspace() {
   const currentDocs = docs.filter((d) =>
     ["draft", "published"].includes(d.status),
   );
-  const filtered = docs.filter(
+  // The API returns newest revisions first. Keep inactive-only sources accessible.
+  const sourceKey = (doc) => doc.source_id || doc.id;
+  const currentIds = new Set(currentDocs.map(sourceKey));
+  const newestBySource = new Map();
+  for (const doc of docs) {
+    if (!newestBySource.has(sourceKey(doc))) newestBySource.set(sourceKey(doc), doc);
+  }
+  const usableDocs = docs.filter((doc) => doc.retrieval_readiness?.keyword_ready);
+  const candidates = readyOnly ? usableDocs : showHistory ? docs : [
+    ...currentDocs, ...[...newestBySource.values()].filter((doc) => !currentIds.has(sourceKey(doc))),
+  ];
+  const matching = candidates.filter(
     (d) =>
-      (showHistory || ["draft", "published"].includes(d.status)) &&
       (!domain || d.metadata.domain === domain) &&
       (!libraryState || d.status === libraryState) &&
       (!language ||
@@ -342,6 +353,22 @@ export default function Workspace() {
           .toLowerCase()
           .includes(search.toLowerCase())),
   );
+
+  const seenSources = new Set();
+  const filtered = showHistory ? matching : matching.filter((doc) => {
+    const key = sourceKey(doc);
+    if (seenSources.has(key)) return false;
+    seenSources.add(key);
+    return true;
+  });
+  const changeLibraryScope = (ready) => {
+    setReadyOnly(ready);
+    setLibraryState("");
+    setShowHistory(false);
+    setDomain("");
+    setLanguage("");
+    setSearch("");
+  };
   const pageTitles = {
     overview: ["工作台", "资料概况与常用操作"],
     ask: ["智能问答", "基于公开文献的专业问答"],
@@ -381,13 +408,6 @@ export default function Workspace() {
             >
               <Icon name={icon} size={18} />
               <span>{label}</span>
-              {key === "library" && status && (
-                <em
-                  title={`共${status.documents}份资料，其中${status.published}份可检索`}
-                >
-                  {status.documents}
-                </em>
-              )}
               {key === "tasks" &&
                 jobs.some((j) => ["queued", "running"].includes(j.status)) && (
                   <i className="nav-dot" />
@@ -401,6 +421,7 @@ export default function Workspace() {
             <button
               key={d.key}
               onClick={() => {
+                changeLibraryScope(true);
                 setDomain(d.key);
                 navigate("library");
               }}
@@ -408,8 +429,7 @@ export default function Workspace() {
               <span className={"mini-square " + d.key} />
               <span>{d.label}</span>
               <small>
-                {status?.directions.find((x) => x.key === d.key)?.published ||
-                  0}
+                {usableDocs.filter((doc) => doc.metadata.domain === d.key).length}
               </small>
             </button>
           ))}
@@ -535,6 +555,11 @@ export default function Workspace() {
             )}
             {page === "library" && status && (
               <Library
+                readyOnly={readyOnly}
+                changeScope={changeLibraryScope}
+                scopeDocs={readyOnly ? usableDocs : [...newestBySource.values()]}
+                totalCount={newestBySource.size}
+                usableCount={usableDocs.length}
                 domain={domain}
                 setDomain={setDomain}
                 status={status}
