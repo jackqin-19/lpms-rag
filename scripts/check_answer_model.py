@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import time
+from urllib.error import HTTPError, URLError
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from rag_system.config import load_config
@@ -20,9 +21,21 @@ def check(config):
     results = []
     def run(name, fn):
         start=time.monotonic()
-        try: passed=bool(fn());status='passed' if passed else 'failed'
-        except Exception: status='failed'
-        results.append({'check':name,'status':status,'seconds':round(time.monotonic()-start,2)})
+        reason = ''
+        try:
+            if not fn():
+                reason = 'unexpected_result'
+        except HTTPError as error:
+            reason = f'http_{error.code}'
+        except TimeoutError:
+            reason = 'timeout'
+        except URLError as error:
+            reason = 'timeout' if isinstance(error.reason, TimeoutError) else 'connection_failed'
+        except Exception as error:
+            cause = error.__cause__
+            reason = f'http_{cause.code}' if isinstance(cause, HTTPError) else type(error).__name__
+        results.append({'check':name,'status':'failed' if reason else 'passed',
+                        'seconds':round(time.monotonic()-start,2), **({'reason':reason} if reason else {})})
     run('plain_chat',lambda: bool(client.generate_chat('Reply with OK.',{}, {})[0]))
     def cited():
         answer,_=client.generate('According to the synthetic fixture, what is the inspection interval?',{}, {},evidence)
